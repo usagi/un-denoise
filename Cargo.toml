@@ -1,0 +1,15 @@
+[workspace]
+members = ["crates/dpdf", "crates/bright", "crates/cli", "crates/host", "crates/rack", "crates/caption", "crates/speak", "crates/tune", "crates/lips", "crates/mouth", "crates/service", "crates/desktop", "crates/xtask"]
+exclude = [".local"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+version = "1.0.0-beta.1"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+# UNMF 2.0.0 release.
+un-motion-frame = { version = "=2.0.0" }
+un-motion-frame-zenoh = { version = "=2.0.0" }

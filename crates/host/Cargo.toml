@@ -1,0 +1,26 @@
+[package]
+name = "undenoise-host"
+edition = "2021"
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
+windows-core = "=0.62.2"
+vst3 = "=0.3.0"
+windows = { version = "=0.62.2", features = [
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_Media_Multimedia",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Shell_PropertiesSystem",
+] }
+
+[dev-dependencies]
+undenoise-dpdf = { path = "../dpdf" }

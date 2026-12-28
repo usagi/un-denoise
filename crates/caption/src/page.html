@@ -1,0 +1,53 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self' ws:">
+<title>U.N. DeNoise captions</title>
+<style>
+html, body { height: 100%; margin: 0; background: transparent; overflow: hidden }
+#text {
+  position: absolute; inset: auto 4% 6%; text-align: center; text-wrap: balance;
+  overflow-wrap: anywhere; font: 700 48px/1.35 "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif;
+  color: #fff; -webkit-text-stroke: .16em #0b1020; paint-order: stroke fill;
+  transition: opacity .25s;
+}
+@media (prefers-reduced-motion: reduce) { #text { transition: none } }
+</style>
+</head>
+<body>
+<div id="text"></div>
+<script>
+// ?size=48 pixels, ?stay=5 seconds after the last word
+const ask = new URLSearchParams(location.search);
+const number = (name, usual, least, most) => {
+  const n = Number(ask.get(name) || usual);
+  return Math.min(Math.max(Number.isFinite(n) ? n : usual, least), most);
+};
+const box = document.getElementById("text");
+box.style.fontSize = number("size", 48, 8, 400) + "px";
+const stay = number("stay", 5, 1, 600) * 1000;
+let gone;
+const show = (text) => {
+  clearTimeout(gone);
+  if (text) box.textContent = text;
+  box.style.opacity = text ? 1 : 0;
+  gone = setTimeout(() => { box.style.opacity = 0 }, stay);
+};
+const open = () => {
+  const live = new WebSocket("ws://" + location.host + "/v1/live");
+  let count = -1;
+  live.onmessage = (event) => {
+    const { count: now, lines, now: words } = JSON.parse(event.data);
+    // Sentences from before this page was opened are not shown.
+    if (words) show(words);
+    else if (count >= 0 && now > count) show(lines.at(-1));
+    else show("");
+    count = now;
+  };
+  live.onclose = () => { show(""); setTimeout(open, 2000) };
+};
+open();
+</script>
+</body>
+</html>

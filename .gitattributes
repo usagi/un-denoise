@@ -1,0 +1,3 @@
+.local export-ignore
+.local/** export-ignore
+* text=auto eol=lf

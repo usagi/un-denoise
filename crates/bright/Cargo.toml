@@ -1,0 +1,11 @@
+[package]
+name = "undenoise-bright"
+description = "Live pitch, resonance, tone and dynamics for U.N. DeNoise"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rustfft = "=6.4.1"
+serde = { version = "=1.0.230", features = ["derive"] }

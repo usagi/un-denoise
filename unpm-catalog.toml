@@ -1,0 +1,95 @@
+schema = 1
+id = "un-denoise"
+name = "U.N. DeNoise"
+
+[summary]
+ja = "マイクの声から雑音を除き、通話や配信のアプリへ渡す。CPU だけで動く"
+en = "Removes noise from your microphone for calls and streaming, on the CPU alone."
+
+[description]
+ja = "CPU でマイクの雑音を抑え、仮想ケーブルを通して通話や配信に使えます。音程・声質の調整、最大8段の VST3、比較試聴、読み上げ、字幕、鼻歌の MIDI 出力、U.N. アバター連携に対応。仮想ケーブルと外部プラグインは別途用意します。日本語高精度と英語の認識には GPU が必要です。"
+en = "Reduce microphone noise on the CPU and send audio to calls or streams via a virtual cable. Includes voice shaping, up to eight VST3 effects, A/B playback, speech synthesis, captions, MIDI transcription and U.N. avatar integration. Supply your own virtual cable and effects. JP Exact and English recognition require a GPU."
+
+[platform.windows-x86_64]
+package-schema = 2
+directory = "UNDeNoise"
+executable = "undenoise-desktop.exe"
+files = [
+  "undenoise-desktop.exe",
+  "undenoise-service.exe",
+  "undenoise-plugin.exe",
+  "undenoise-caption.exe",
+  "undenoise-speak.exe",
+  "undenoise-mouth.exe",
+  "vac-stt-worker-vulkan.exe",
+  "dpdfnet2-48k.unmodel",
+  "LICENSE",
+  "manual.ja.md",
+  "manual.en.md",
+  "manual-cable.png",
+  "manual-cable-en.png",
+  "manual-tone.png",
+  "manual-tone-en.png",
+  "manual-home.png",
+  "manual-stars.png",
+  "manual-home-en.png",
+  "manual-stars-en.png",
+  "manual-replay.png",
+  "manual-replay-en.png",
+  "manual-caption.png",
+  "manual-caption-en.png",
+  "manual-speak.png",
+  "manual-speak-en.png",
+  "manual-tune.png",
+  "manual-tune-en.png",
+  "manual-avatar.png",
+  "manual-avatar-en.png",
+  "manual-guest.png",
+  "manual-guest-en.png",
+  "THIRD_PARTY_NOTICES.md",
+]
+
+[[media]]
+role = "icon"
+path = "docs/images/icon.png"
+sha256 = "3fc7683279839b8a3db9bf3dccc7171f393f7f43c457a91b4b673a880c6abca9"
+credit = "Copyright (c) USAGI.NETWORK contributors"
+license = "U.N. DeNoise permits UNPM to retrieve, cache and display scaled copies and the official USAGI.NETWORK website to reproduce and scale this image."
+usage = ["unpm-cache-display-resize", "official-web-republish-resize"]
+alt = { ja = "U.N. DeNoise のアイコン。金の円窓の中で、声が青い線を描く", en = "U.N. DeNoise icon: the voice draws a blue line in a round golden window" }
+
+[[media]]
+role = "screenshot"
+path = "docs/images/manual-home.png"
+sha256 = "7e8cf8bf994c1650fbb42f166517c95517db4f3c657d7a17f8c735dd68277f9e"
+credit = "Copyright (c) USAGI.NETWORK contributors"
+license = "U.N. DeNoise permits UNPM to retrieve, cache and display scaled copies and the official USAGI.NETWORK website to reproduce and scale this image."
+usage = ["unpm-cache-display-resize", "official-web-republish-resize"]
+alt = { ja = "声が青い線、消した音が赤い点で描かれる U.N. DeNoise の画面", en = "U.N. DeNoise drawing the voice as a blue line and removed sound as red dots" }
+
+[[media]]
+role = "screenshot"
+path = "docs/images/manual-stars.png"
+sha256 = "1ccc99d3ac1113b339175ee47460367e9818671f7d87828ee567bbf54062f2a3"
+credit = "Copyright (c) USAGI.NETWORK contributors"
+license = "U.N. DeNoise permits UNPM to retrieve, cache and display scaled copies and the official USAGI.NETWORK website to reproduce and scale this image."
+usage = ["unpm-cache-display-resize", "official-web-republish-resize"]
+alt = { ja = "声の通り道を星で示す「声の星座」", en = "The constellation that shows the path of the voice as stars" }
+
+[[media]]
+role = "screenshot"
+path = "docs/images/manual-home-en.png"
+sha256 = "ace5719231f41c3bb94f043897798753eba8cdfa68bf9d7da0e19d5fa0cadb07"
+credit = "Copyright (c) USAGI.NETWORK contributors"
+license = "U.N. DeNoise permits UNPM to retrieve, cache and display scaled copies and the official USAGI.NETWORK website to reproduce and scale this image."
+usage = ["unpm-cache-display-resize", "official-web-republish-resize"]
+alt = { ja = "声が青い線、消した音が赤い点で描かれる U.N. DeNoise の画面", en = "U.N. DeNoise drawing the voice as a blue line and removed sound as red dots" }
+
+[[media]]
+role = "screenshot"
+path = "docs/images/manual-stars-en.png"
+sha256 = "f6723623299f6f00df0b3997f0e58a8348acb63804aa53e0b106515355da38d5"
+credit = "Copyright (c) USAGI.NETWORK contributors"
+license = "U.N. DeNoise permits UNPM to retrieve, cache and display scaled copies and the official USAGI.NETWORK website to reproduce and scale this image."
+usage = ["unpm-cache-display-resize", "official-web-republish-resize"]
+alt = { ja = "声の通り道を星で示す「声の星座」", en = "The constellation that shows the path of the voice as stars" }

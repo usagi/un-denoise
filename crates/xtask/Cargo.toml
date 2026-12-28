@@ -1,0 +1,18 @@
+[package]
+name = "xtask"
+description = "Builds the local U.N. DeNoise package. It never downloads or publishes"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow = "=1.0.105"
+semver = "=1.0.28"
+serde_json = "=1.0.157"
+sha2 = "=0.10.9"
+tempfile = "=3.27.0"
+toml = "=1.2.3"
+undenoise-dpdf = { path = "../dpdf" }
+unpm-build = "=2.1.1"
+zip = { version = "=9.10.1", default-features = false, features = ["deflate"] }

@@ -1,0 +1,17 @@
+name: Windows checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: ./tools/check-public.ps1
+      - run: cargo fetch --locked
+      - run: cargo fmt --all --check
+      - run: cargo build -p undenoise-rack --example faulty --locked --offline
+      - run: cargo test --workspace --locked --offline
+      - run: cargo clippy --workspace --all-targets --locked --offline -- -D warnings

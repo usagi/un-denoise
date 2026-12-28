@@ -1,0 +1,13 @@
+[package]
+name = "undenoise-cli"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "undenoise"
+path = "src/main.rs"
+
+[dependencies]
+undenoise-dpdf = { path = "../dpdf" }
