@@ -1,34 +1,73 @@
 # U.N. DeNoise
 
-Windows x64 向けのマイク処理アプリです。雑音除去には DPDFNet2 を使い、音声をクラウドへ送信しません。
+**マイクの雑音を CPU で抑えて、Discord や OBS に届ける。鼻歌から作った MIDI は、そのまま DAW へ。**
 
-- **OBS・Discord で話す** — 常駐する VST3 ホストでマイクの雑音を CPU だけで抑え、必要に応じてエフェクトを加えます。通話・配信アプリへ渡すには仮想オーディオケーブルを別途導入してください。
-- **鼻歌を DAW に取り込む** — 「鼻歌を MIDI に」で単音のメロディーを歌い、採譜を止めて「DAW へドラッグ」を楽器トラックにドロップします。仮想 MIDI ポートは不要です。
+[Windows x64 版をダウンロード](https://github.com/usagi/un-denoise/releases/latest) · [日本語マニュアル](docs/manual.ja.md) · [English](#english) · [English manual](docs/manual.en.md)
 
-1.0.0 は WASAPI 対応、ASIO 非対応です。CPU 負荷と遅延は機器や設定によって変わります。字幕の「日本語 高精度」と「英語」には GPU と別途ダウンロードするモデルが必要です。
+U.N. DeNoise は Windows の通知領域に常駐するマイク処理アプリです。雑音除去には DPDFNet2 を使い、PC 内の CPU で処理します。雑音除去に GPU やクラウドへの音声送信は必要ありません。
 
-[日本語の取扱説明書](docs/manual.ja.md) · [English manual](docs/manual.en.md) · [1.0.0](docs/releases/1.0.0.md)
+![声の星座でマイクから送信先までの処理を選び、右の円窓で声を確認する画面](docs/images/manual-stars.png)
 
-![マイクから仮想ケーブルへ送信中](docs/images/manual-home.png)
+## どんな場面で使える？
+
+| 使う場面 | できること |
+| --- | --- |
+| **配信・VTuber** | 声を変える VST3 を通し、[OBS に透過字幕を重ねる](docs/manual.ja.md#字幕を出す)。読み上げ音声や U.N. アバターの口の動きも設定できます。 |
+| **Discord でゲーム** | 打鍵音や空調音を抑えます。比較試聴で保持を開始すると、直近 30 秒までのマイク音と送信音を自分のヘッドホンで聴き比べられます。 |
+| **Teams・Zoom で会議** | 「声を整える」で声の高さや響き、明瞭さを調整し、音量のばらつきを抑えます。相手側の雑音が気になるときは、通話アプリの出力を別に設定して受信音も処理できます。 |
+| **作曲・DTM** | [鼻歌を MIDI に](docs/manual.ja.md#鼻歌を-midi-に)して、メロディーを楽器トラックへドラッグ。仮想 MIDI ポートは不要です。 |
 
 ## 最初の通話まで
 
-1. Windows 用 ZIP をフォルダーごと展開し、`undenoise-desktop.exe` を開く。仮想ケーブルは別途用意する。
-2. マイクと出口を選ぶ。VB-CABLE なら出口は **CABLE Input**。スピーカーを選ぶとハウリングするおそれがある。
-3. **これで始める** を押し、Discord や OBS の入力を **CABLE Output** にする。受信側のメーターで届いていることを確認する。
+1. [VB-CABLE](https://vb-audio.com/Cable/) などの仮想オーディオケーブルを別途用意します。ダウンロードした ZIP をすべて展開し、`undenoise-desktop.exe` を開きます。
+2. マイクを選び、声の出口を **CABLE Input** にして **これで始める** を押します。スピーカーを出口にするとハウリングのおそれがあります。
+3. Discord や OBS のマイク入力に **CABLE Output** を選びます。話しながら、受信側のメーターが動くことを確認してください。
 
-**× で閉じても送信は続く。** 一時的に切るにはミュート、処理を止めるには停止、アプリを終了するには通知領域のアイコンから終了を選ぶ。
+**× で窓を閉じても送信は続きます。** 一時的に声を切るにはミュート、接続を切るには停止、完全に終了するには通知領域のアイコンから終了を選びます。機器を選び直す間も、切り替えを確定するまでは元の送信先が有効です。
 
-## Windows desktop host
+| 鼻歌を DAW へ | 字幕を OBS へ |
+| --- | --- |
+| ![採譜と MIDI のドラッグ操作](docs/images/manual-tune.png) | ![字幕の認識方式と配信設定](docs/images/manual-caption.png) |
+| 単音で歌い、採譜をオフにして **DAW へドラッグ** を楽器トラックの置きたい小節へ。 | **字幕連携 › → OBS → URLをコピー** で取得した URL を OBS のブラウザソースに貼ります。 |
 
-- **Talk in OBS or Discord.** The resident VST3 host runs microphone noise suppression on the CPU and can apply your effects. Install a virtual audio cable separately to route the result to your streaming or chat app.
-- **Turn humming into MIDI.** Hum a single-note melody, stop transcription, then drop **Drag to DAW** onto an instrument track. No virtual MIDI port is needed for this workflow.
+## 配信前に確認すること
 
-Version 1.0.0 supports WASAPI only. ASIO is not supported. CPU use and latency depend on your hardware and settings. High-accuracy Japanese and English captions require a GPU and a separate model download.
+- **声を変えるとき**　外部 VST3 エフェクトを最大 8 個、それぞれ別プロセスで実行します。楽器は対象外です。保護していないエフェクトが落ちると、その段を通さずに音声が流れます。声変換には **止まったら、声を送らない** を有効にしてください。起動中・処理が間に合わないとき・停止時には、元の声の代わりに無音を送ります。送信中に保護を解除したり、保護中のエフェクトを切ったり外したりすると、自動でミュートします。
+- **字幕を使うとき**　音声認識モデルは追加ダウンロードです。日本語の軽量認識は CPU、日本語の高精度認識と英語認識は GPU を使います。字幕は HTTP、WebSocket、UNLink（`captions/v1`）でも取得できます。
+- **動作環境**　正式版は Windows x64・WASAPI 対応、ASIO 非対応です。仮想ケーブル、外部 VST3、声変換用モデルは別途用意してください。CPU 負荷と遅延は機器や設定によって変わります。小声や語頭が弱くなったり、打鍵音が残ったりする場合があります。
 
-Extract the entire ZIP and open `undenoise-desktop.exe`. Choose your microphone and a dedicated virtual cable (sold or distributed separately). For VB-CABLE, send to **CABLE Input** and select **CABLE Output** in your call or streaming app. Check that app's meter before going live. Avoid speakers to prevent feedback.
+自作コードは [MIT](LICENSE) です。公式ロゴ・アプリアイコンには[別の利用条件](licenses/branding.md)があります。
 
-**Closing the window keeps audio running.** Mute before switching devices. Use Stop to disconnect or exit from the tray menu. Denoise off leaves the other effects active.
+## English
+
+**Clean up your mic on the CPU for Discord or OBS, or hum a melody and drag it into your DAW as MIDI.**
+
+[Download for Windows x64](https://github.com/usagi/un-denoise/releases/latest) · [English manual](docs/manual.en.md) · [License and branding](#scope-and-licenses)
+
+U.N. DeNoise runs in the Windows system tray. DPDFNet2 suppresses microphone noise locally on the CPU without a GPU or cloud upload.
+
+![Microphone processing chain and live voice display](docs/images/manual-stars-en.png)
+
+| Use case | What you can do |
+| --- | --- |
+| **Streaming and VTubing** | Add voice effects, [overlay transparent captions in OBS](docs/manual.en.md#show-captions), use text-to-speech or drive a U.N. avatar’s mouth. |
+| **Gaming on Discord** | Reduce keyboard and fan noise. Enable comparison playback to hear up to 30 seconds of mic input and processed output in your headphones. |
+| **Teams and Zoom calls** | Adjust pitch, resonance and clarity, and even out volume. Route incoming audio separately to reduce noise from other callers. |
+| **Songwriting** | [Hum a single-note melody](docs/manual.en.md#hum-into-midi), stop transcription and drag **Drag to DAW** onto an instrument track. No virtual MIDI port is required for drag-and-drop. |
+
+### Your first call
+
+1. Install a virtual audio cable such as [VB-CABLE](https://vb-audio.com/Cable/) separately. Extract the entire ZIP and open `undenoise-desktop.exe`.
+2. Select your mic, choose **CABLE Input** as the output and press **Start with these**. Avoid speakers to prevent feedback.
+3. Select **CABLE Output** as the microphone in Discord or OBS. Speak and check the meter in that app.
+
+**Closing the window keeps audio running.** Mute before switching devices. The previous route stays active until you confirm the change. Use Stop to disconnect or exit from the tray menu.
+
+### Before going live
+
+- **Voice effects.** Run up to eight external VST3 effects in separate processes. Instruments are unsupported. An unguarded effect can be bypassed if it crashes. For voice changers, enable **Send nothing if it stops**. This sends silence while the effect starts, misses its deadline or is stopped. Turning off the guard, disabling a guarded effect or removing it while live mutes the mic.
+- **Captions.** Download a recognition model first. Lightweight Japanese recognition uses the CPU. High-accuracy Japanese and English recognition require a GPU. Paste the OBS URL into a browser source, or receive captions over HTTP, WebSocket or UNLink (`captions/v1`).
+- **Requirements.** The Windows x64 release supports WASAPI only. ASIO is unsupported. Virtual audio cables, external VST3 effects and voice conversion models are separate. CPU use and latency depend on hardware and settings. Quiet speech or word onsets can be attenuated, and some keyboard noise may remain.
 
 ## Build and test
 
