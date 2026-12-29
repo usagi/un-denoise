@@ -1356,3 +1356,55 @@ fn voice_language_follows_only_idle_automatic_recognition() {
     assert!(s.wait(Duration::from_secs(5)));
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn history_is_numeric_paged_and_stops_with_the_service() {
+    let r = rig("history");
+    let s = r.service.clone();
+    let waiter = thread::spawn(move || s.wait(Duration::from_secs(2)));
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let page = loop {
+        let rows = r
+            .service
+            .handle(Request::History { before: u64::MAX })
+            .history
+            .unwrap();
+        if !rows.is_empty() {
+            break rows;
+        }
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(5));
+    };
+    assert_eq!(page[0].sequence, 1);
+    assert!(
+        r.service
+            .handle(Request::History { before: 1 })
+            .history
+            .unwrap()
+            .is_empty()
+    );
+    let value = serde_json::to_value(&page[0]).unwrap();
+    assert!(
+        value
+            .as_object()
+            .unwrap()
+            .iter()
+            .all(|(k, v)| k == "phase" || !v.is_string())
+    );
+    assert!(r.service.handle(Request::Status).history.is_none());
+    r.service.quit();
+    assert!(waiter.join().unwrap());
+}
+
+#[test]
+fn asio_requires_explicit_stopped_route() {
+    let r = rig("asio-stopped");
+    let s = &r.service;
+    assert!(s.handle(Request::StartAsio).error.is_some());
+    assert!(s.handle(route("mic1")).error.is_none());
+    assert_eq!(until(s, Phase::Running).input_mode, "wasapi");
+    let refused = s.handle(Request::StartAsio);
+    assert!(refused.error.unwrap().contains("stop"));
+    assert_eq!(refused.status.phase, Phase::Running);
+    assert_eq!(refused.status.input_mode, "wasapi");
+}

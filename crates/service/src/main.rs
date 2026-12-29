@@ -5,7 +5,7 @@ mod app {
 
     const HELP: &str =
         "undenoise-service serve [--processor MODEL.unmodel] [--settings FILE] [--resume]
-undenoise-service status | diagnostics | devices | start [INPUT_ID OUTPUT_ID] | stop | quit
+undenoise-service status | diagnostics | history | devices | start [INPUT_ID OUTPUT_ID] | start-asio | stop | quit
 undenoise-service mute on|off
 undenoise-service sound voice|original
 undenoise-service shape on|off PITCH FORMANT WARMTH CLARITY DEESS LEVEL TRIM CEILING
@@ -144,8 +144,10 @@ Append --pipe NAME to any command to use a separate instance.";
         let by = |engine| Request::CaptionBy { engine };
         let request = match words[..] {
             ["status"] | ["diagnostics"] => Request::Status,
+            ["history"] => Request::History { before: u64::MAX },
             ["devices"] => Request::Devices,
             ["start"] => Request::Start,
+            ["start-asio"] => Request::StartAsio,
             ["start", input, output] => Request::StartRoute {
                 input: input.into(),
                 output: output.into(),
@@ -263,6 +265,28 @@ Append --pipe NAME to any command to use a separate instance.";
                 e
             }
         })?;
+        if words == ["history"] {
+            let mut before = u64::MAX;
+            let mut rows = Vec::new();
+            loop {
+                let reply = client.call(Request::History { before })?;
+                let page = reply
+                    .history
+                    .ok_or_else(|| io::Error::other("history unavailable"))?;
+                let Some(last) = page.last() else { break };
+                if last.sequence >= before {
+                    return Err(io::Error::other("invalid history cursor"));
+                }
+                before = last.sequence;
+                rows.extend(page);
+                if before <= 1 {
+                    break;
+                }
+            }
+            rows.reverse();
+            println!("{}", serde_json::to_string(&rows)?);
+            return Ok(());
+        }
         let reply = client.call(request)?;
         if words == ["diagnostics"] {
             // Explicit allowlist: never serialize endpoint IDs, user text, paths or error details.

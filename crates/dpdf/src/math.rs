@@ -179,12 +179,16 @@ const INPUT: f32 = 8191.;
 /// The largest sum of the sizes of the weights of one output, so that no sum can overflow 32 bits.
 const WEIGHTS: f64 = 262_000.;
 
+// Keep each packed row on cache-line boundaries, including in scalar builds.
+#[repr(align(64))]
+struct WeightRow([i16; 2 * PANEL]);
+
 /// A matrix of 16-bit whole numbers. One instruction multiplies and adds twice as many of them as of
 /// 32-bit numbers, and half the size is read in about half the time. Each output has its own scale.
 pub struct Matrix {
     inputs: usize,
     /// For `PANEL` outputs at a time and two inputs at a time: both weights of each output.
-    pairs: Vec<[i16; 2 * PANEL]>,
+    pairs: Vec<WeightRow>,
     scale: Vec<f32>,
 }
 impl Matrix {
@@ -201,10 +205,10 @@ impl Matrix {
         let pairs = (0..outputs / PANEL * (inputs / 2))
             .map(|at| {
                 let (panel, pair) = (at / (inputs / 2), at % (inputs / 2));
-                std::array::from_fn(|k| {
+                WeightRow(std::array::from_fn(|k| {
                     let o = panel * PANEL + k / 2;
                     (f64::from(weight(2 * pair + k % 2, o)) / scale[o]).round() as i16
-                })
+                }))
             })
             .collect();
         Self {
@@ -265,9 +269,9 @@ impl Matrix {
 }
 
 #[cfg(not(target_arch = "x86_64"))]
-fn sums(x: &[[i16; 2]], rows: &[[i16; 2 * PANEL]], sum: &mut [i32; PANEL]) {
+fn sums(x: &[[i16; 2]], rows: &[WeightRow], sum: &mut [i32; PANEL]) {
     for (x, row) in x.iter().zip(rows) {
-        for (y, k) in sum.iter_mut().zip(row.as_chunks::<2>().0) {
+        for (y, k) in sum.iter_mut().zip(row.0.as_chunks::<2>().0) {
             *y += i32::from(x[0]) * i32::from(k[0]) + i32::from(x[1]) * i32::from(k[1]);
         }
     }
@@ -276,7 +280,7 @@ fn sums(x: &[[i16; 2]], rows: &[[i16; 2 * PANEL]], sum: &mut [i32; PANEL]) {
 #[cfg(target_arch = "x86_64")]
 #[inline]
 #[target_feature(enable = "avx512f,avx512bw")]
-fn sums_avx512(x: &[[i16; 2]], rows: &[[i16; 2 * PANEL]], out: &mut [i32; PANEL]) {
+fn sums_avx512(x: &[[i16; 2]], rows: &[WeightRow], out: &mut [i32; PANEL]) {
     use core::arch::x86_64::*;
     // SAFETY: four registers of 32 weights are one row, and four of 16 sums are `out`.
     unsafe {
@@ -284,7 +288,7 @@ fn sums_avx512(x: &[[i16; 2]], rows: &[[i16; 2 * PANEL]], out: &mut [i32; PANEL]
         for (x, row) in x.iter().zip(rows) {
             let x = _mm512_set1_epi32(x.as_ptr().cast::<i32>().read_unaligned());
             for (n, y) in sum.iter_mut().enumerate() {
-                let k = _mm512_loadu_si512(row.as_ptr().add(32 * n).cast());
+                let k = _mm512_loadu_si512(row.0.as_ptr().add(32 * n).cast());
                 *y = _mm512_add_epi32(*y, _mm512_madd_epi16(x, k));
             }
         }
@@ -297,7 +301,7 @@ fn sums_avx512(x: &[[i16; 2]], rows: &[[i16; 2 * PANEL]], out: &mut [i32; PANEL]
 #[cfg(target_arch = "x86_64")]
 #[inline]
 #[target_feature(enable = "avx2")]
-fn sums_avx2(x: &[[i16; 2]], rows: &[[i16; 2 * PANEL]], out: &mut [i32; PANEL]) {
+fn sums_avx2(x: &[[i16; 2]], rows: &[WeightRow], out: &mut [i32; PANEL]) {
     use core::arch::x86_64::*;
     // SAFETY: eight registers of 16 weights are one row, and eight of 8 sums are `out`.
     unsafe {
@@ -305,7 +309,7 @@ fn sums_avx2(x: &[[i16; 2]], rows: &[[i16; 2 * PANEL]], out: &mut [i32; PANEL]) 
         for (x, row) in x.iter().zip(rows) {
             let x = _mm256_set1_epi32(x.as_ptr().cast::<i32>().read_unaligned());
             for (n, y) in sum.iter_mut().enumerate() {
-                let k = _mm256_loadu_si256(row.as_ptr().add(16 * n).cast());
+                let k = _mm256_loadu_si256(row.0.as_ptr().add(16 * n).cast());
                 *y = _mm256_add_epi32(*y, _mm256_madd_epi16(x, k));
             }
         }
@@ -318,7 +322,7 @@ fn sums_avx2(x: &[[i16; 2]], rows: &[[i16; 2 * PANEL]], out: &mut [i32; PANEL]) 
 #[cfg(target_arch = "x86_64")]
 #[inline]
 #[target_feature(enable = "sse2")]
-fn sums_sse2(x: &[[i16; 2]], rows: &[[i16; 2 * PANEL]], out: &mut [i32; PANEL]) {
+fn sums_sse2(x: &[[i16; 2]], rows: &[WeightRow], out: &mut [i32; PANEL]) {
     use core::arch::x86_64::*;
     // SAFETY: sixteen registers of 8 weights are one row, and sixteen of 4 sums are `out`.
     unsafe {
@@ -328,7 +332,7 @@ fn sums_sse2(x: &[[i16; 2]], rows: &[[i16; 2 * PANEL]], out: &mut [i32; PANEL]) 
             for (x, row) in x.iter().zip(rows) {
                 let x = _mm_set1_epi32(x.as_ptr().cast::<i32>().read_unaligned());
                 for (n, y) in sum.iter_mut().enumerate() {
-                    let k = _mm_loadu_si128(row.as_ptr().add(64 * half + 8 * n).cast());
+                    let k = _mm_loadu_si128(row.0.as_ptr().add(64 * half + 8 * n).cast());
                     *y = _mm_add_epi32(*y, _mm_madd_epi16(x, k));
                 }
             }
@@ -621,6 +625,11 @@ mod tests {
                 continue;
             }
             let m = Matrix::new(k, n, |i, o| w[i * n + o]);
+            assert!(
+                m.pairs
+                    .iter()
+                    .all(|row| row.0.as_ptr().align_offset(64) == 0)
+            );
             let mut check = |bias: &[f32], apply: fn(&Matrix, &[f32], &[f32], &mut [f32])| {
                 y.fill(f32::NAN);
                 apply(&m, &x, bias, &mut y);

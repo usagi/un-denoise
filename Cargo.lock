@@ -2438,7 +2438,7 @@ dependencies = [
 
 [[package]]
 name = "undenoise-bright"
-version = "1.0.0-beta.1"
+version = "1.0.0"
 dependencies = [
  "rustfft",
  "serde",
@@ -2446,7 +2446,7 @@ dependencies = [
 
 [[package]]
 name = "undenoise-caption"
-version = "1.0.0-beta.1"
+version = "1.0.0"
 dependencies = [
  "rmp-serde",
  "serde",
@@ -2461,14 +2461,14 @@ dependencies = [
 
 [[package]]
 name = "undenoise-cli"
-version = "1.0.0-beta.1"
+version = "1.0.0"
 dependencies = [
  "undenoise-dpdf",
 ]
 
 [[package]]
 name = "undenoise-desktop"
-version = "1.0.0-beta.1"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2487,7 +2487,7 @@ dependencies = [
 
 [[package]]
 name = "undenoise-dpdf"
-version = "1.0.0-beta.1"
+version = "1.0.0"
 dependencies = [
  "prost",
  "rustfft",
@@ -2496,7 +2496,7 @@ dependencies = [
 
 [[package]]
 name = "undenoise-host"
-version = "1.0.0-beta.1"
+version = "1.0.0"
 dependencies = [
  "undenoise-dpdf",
  "vst3",
@@ -2506,11 +2506,11 @@ dependencies = [
 
 [[package]]
 name = "undenoise-lips"
-version = "1.0.0-beta.1"
+version = "1.0.0"
 
 [[package]]
 name = "undenoise-mouth"
-version = "1.0.0-beta.1"
+version = "1.0.0"
 dependencies = [
  "un-link-session",
  "un-motion-frame",
@@ -2522,7 +2522,7 @@ dependencies = [
 
 [[package]]
 name = "undenoise-rack"
-version = "1.0.0-beta.1"
+version = "1.0.0"
 dependencies = [
  "undenoise-host",
  "vst3",
@@ -2532,7 +2532,7 @@ dependencies = [
 
 [[package]]
 name = "undenoise-service"
-version = "1.0.0-beta.1"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2550,7 +2550,7 @@ dependencies = [
 
 [[package]]
 name = "undenoise-speak"
-version = "1.0.0-beta.1"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2560,7 +2560,7 @@ dependencies = [
 
 [[package]]
 name = "undenoise-tune"
-version = "1.0.0-beta.1"
+version = "1.0.0"
 
 [[package]]
 name = "unicode-ident"
@@ -3234,7 +3234,7 @@ checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
 
 [[package]]
 name = "xtask"
-version = "1.0.0-beta.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "semver",

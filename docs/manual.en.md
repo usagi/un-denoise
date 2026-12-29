@@ -234,6 +234,11 @@ If you downloaded the ZIP with a browser, Windows may say **Windows protected yo
 ### Small screens
 If the screen is too small for the window, the whole window is shown slightly smaller.
 
+### Moving to 1.0.0 and checking dropouts
+End your stream and quit the old version from the tray before updating. Avoid sending two copies to the same cable. After updating, mute first, check the devices and VST3 protection, then test at the receiving app before going live. Back up your settings before rolling back.
+
+Windows audio uses WASAPI. No ASIO adapter is included. If audio breaks up, test with only noise removal enabled and listen at the receiving end. While the service is running, open PowerShell in its folder and run `./undenoise-service.exe history > history.json` to save about one sample every five seconds for up to 24 hours. History is cleared on exit. It excludes audio and captions but includes timestamps and operating state. Review before sharing.
+
 ### Updates
 1. Right-click the icon and choose **Check for updates**. UNPackageManager opens.
 2. If there is an update, press the golden button. U.N. DeNoise closes and opens again as the new version. Your voice is cut off meanwhile.

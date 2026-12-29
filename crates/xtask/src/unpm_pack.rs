@@ -15,9 +15,9 @@ use std::process::Command;
 use unpm_build::{Manager, Package};
 
 /// The official UNPM release that goes into every package. Raise these three together.
-const MANAGER_VERSION: &str = "2.10.0";
-const MANAGER_ZIP: &str = "46c800ff33f24151ac3ddf518a77950ea0060b42e5c9739fc1aa02c93d44afac";
-const MANAGER_EXE: &str = "8c9d48268dd68e49c8d6e9a02e3680c4acc40c2b0c6bba11c07ecf133015a27e";
+const MANAGER_VERSION: &str = "2.12.0";
+const MANAGER_ZIP: &str = "f3f925f1507c97e32c5914cc17bf9ed3dae72a4c18d7076ac7a6b71f301025f2";
+const MANAGER_EXE: &str = "4719dda4777dbfc243e41bee11df127483dde794f006affb0fc58846dc5c6cfd";
 const LIMIT: u64 = 128 * 1024 * 1024;
 
 pub struct App<'a> {
@@ -42,7 +42,7 @@ pub struct Options {
     rehearsal: bool,
 }
 
-pub const USAGE: &str = "make-unpm-package --model <dpdfnet2-48k.unmodel> --whisper <vac-stt-worker-vulkan.exe> --manager-zip <un-packagemanager-2.10.0-windows-x86_64.zip> [--version X.Y.Z] [--rehearsal] [--skip-build] [--target-dir DIR] [--output-dir DIR]";
+pub const USAGE: &str = "make-unpm-package --model <dpdfnet2-48k.unmodel> --whisper <vac-stt-worker-vulkan.exe> --manager-zip <un-packagemanager-2.12.0-windows-x86_64.zip> [--version X.Y.Z] [--rehearsal] [--skip-build] [--target-dir DIR] [--output-dir DIR]";
 
 impl Options {
     pub fn parse(repo: &Path, version: &str, args: Vec<OsString>) -> Result<Self> {

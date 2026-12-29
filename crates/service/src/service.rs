@@ -411,6 +411,7 @@ struct Core {
     path: PathBuf,
     settings_error: Option<String>,
     want: bool,
+    asio_once: bool,
     quit: bool,
     /// A start request ends a retry delay.
     kick: bool,
@@ -488,12 +489,16 @@ impl Core {
         };
         self.saved.plugins.iter().map(entry).collect()
     }
-    fn status(&self, cpu: Duration, delay: u32, rack: Option<&Rack>) -> Status {
+    fn status(&self, cpu: Duration, delay: u32, rack: Option<&Rack>, consume: bool) -> Status {
         let phase = self.phase();
         let peak = |f: fn(&Controls) -> &std::sync::atomic::AtomicU32| {
-            self.live
-                .as_ref()
-                .map_or(0., |c| f32::from_bits(f(c).swap(0, Relaxed)))
+            self.live.as_ref().map_or(0., |c| {
+                f32::from_bits(if consume {
+                    f(c).swap(0, Relaxed)
+                } else {
+                    f(c).load(Relaxed)
+                })
+            })
         };
         let count = |f: fn(&Controls) -> &std::sync::atomic::AtomicU32| {
             self.live.as_ref().map_or(0, |c| f(c).load(Relaxed))
@@ -506,6 +511,11 @@ impl Core {
             p.plugin.guard && !works
         });
         Status {
+            input_mode: self
+                .live
+                .as_ref()
+                .map_or("wasapi", |c| c.input_mode())
+                .into(),
             phase,
             problem: self.problem.clone(),
             route: self.saved.route.clone(),
@@ -751,6 +761,7 @@ impl<B> Shared<B> {
 
 /// The single owner of route, sound, mute and phase.
 pub struct Service<B: Backend> {
+    history: Mutex<std::collections::VecDeque<HealthSample>>,
     /// The same for the voices of the others, with settings of its own.
     guest: Option<Box<Service<B>>>,
     shared: Arc<Shared<B>>,
@@ -803,6 +814,7 @@ impl<B: Backend> Service<B> {
         let mut memory = Memory::default();
         memory.keep(saved.remember);
         let mut core = Core {
+            asio_once: false,
             want: resume && saved.run && saved.route.is_some(),
             saved,
             path,
@@ -853,6 +865,7 @@ impl<B: Backend> Service<B> {
             .name("Audio".into())
             .spawn(move || work(&s))?;
         Ok(Self {
+            history: Mutex::default(),
             guest,
             shared,
             worker,
@@ -860,10 +873,22 @@ impl<B: Backend> Service<B> {
     }
 
     pub fn handle(&self, request: Request) -> Reply {
+        let mut history = None;
         let mut devices = None;
         let mut scope = None;
         let result = match request {
             Request::Status => Ok(()),
+            Request::History { before } => {
+                let ring = self.history.lock().unwrap_or_else(|e| e.into_inner());
+                let end = ring.partition_point(|s| s.sequence < before);
+                history = Some(
+                    ring.range(end.saturating_sub(32)..end)
+                        .rev()
+                        .cloned()
+                        .collect(),
+                );
+                Ok(())
+            }
             Request::Devices => self
                 .shared
                 .backend
@@ -878,10 +903,11 @@ impl<B: Backend> Service<B> {
                 });
                 Ok(())
             }
-            Request::Start => self.start(None),
+            Request::Start => self.start(None, false),
+            Request::StartAsio => self.start(None, true),
             Request::StartRoute { input, output } => self
                 .resolve(&input, &output)
-                .and_then(|route| self.start(Some(route)))
+                .and_then(|route| self.start(Some(route), false))
                 .inspect(|()| {
                     if let Some(g) = &self.guest
                         && self.meets(&g.shared.lock().saved.route)
@@ -1126,15 +1152,17 @@ impl<B: Backend> Service<B> {
                 Ok(())
             }
         };
+        let consume = history.is_none();
         Reply {
+            history,
             v: PROTOCOL,
             error: result.err(),
             status: {
                 let backend = &self.shared.backend;
-                let guest = self.guest.as_ref().map(|g| g.brief());
+                let guest = self.guest.as_ref().filter(|_| consume).map(|g| g.brief());
                 let mut core = self.shared.lock();
                 core.after_fetch();
-                let status = core.status(backend.cpu(), backend.delay(), backend.rack());
+                let status = core.status(backend.cpu(), backend.delay(), backend.rack(), consume);
                 Status { guest, ..status }
             },
             devices,
@@ -1170,10 +1198,10 @@ impl<B: Backend> Service<B> {
         if way.as_ref().is_some_and(|w| w.input.id == w.output.id) {
             return Err("both ends are the same device".into());
         }
-        guest.start(way)
+        guest.start(way, false)
     }
     fn brief(&self) -> Guest {
-        let s = self.shared.lock().status(Duration::ZERO, 0, None);
+        let s = self.shared.lock().status(Duration::ZERO, 0, None, true);
         Guest {
             phase: s.phase,
             problem: s.problem,
@@ -1186,6 +1214,7 @@ impl<B: Backend> Service<B> {
     }
     fn stop(&self) {
         let mut g = self.shared.lock();
+        g.asio_once = false;
         g.want = false;
         g.problem = None;
         if let Some(c) = &g.live {
@@ -1423,11 +1452,23 @@ impl<B: Backend> Service<B> {
         })
     }
 
-    fn start(&self, route: Option<Route>) -> Result<(), String> {
+    fn start(&self, route: Option<Route>, asio: bool) -> Result<(), String> {
         let mut g = self.shared.lock();
         if g.quit {
             return Err("the service is ending".into());
         }
+        if asio {
+            if g.want || g.live.is_some() {
+                return Err("stop the active route before starting ASIO".into());
+            }
+            let saved = g
+                .saved
+                .route
+                .as_ref()
+                .ok_or("choose an input and an output first")?;
+            Controls::check_asio(&saved.input.id).map_err(|e| e.to_string())?;
+        }
+        g.asio_once = asio;
         let replace = route.is_some() && route != g.saved.route;
         if let Some(route) = route {
             // The new output may be where the replay is heard.
@@ -1474,6 +1515,7 @@ impl<B: Backend> Service<B> {
         if let Some(player) = g.trial.take() {
             player.stop.store(true, Relaxed);
         }
+        g.asio_once = false;
         g.want = false;
         if let Some(c) = &g.live {
             c.stop.store(true, Relaxed);
@@ -1485,12 +1527,67 @@ impl<B: Backend> Service<B> {
     /// False means a driver or plug-in did not return in time.
     pub fn wait(&self, limit: Duration) -> bool {
         let mut g = self.shared.lock();
+        // This is the service's waiting thread. Never poll peaks, copy speech,
+        // serialize a status or perform file I/O on the sound thread.
+        let origin = Instant::now();
+        let mut next = origin;
         while !g.quit {
+            let now = Instant::now();
+            if now >= next {
+                let live = g.live.clone();
+                let phase = g.phase();
+                let reconnects = g.reconnects;
+                drop(g);
+                let read = |f: fn(&Controls) -> &AtomicU32| {
+                    live.as_ref().map_or(0, |c| f(c).load(Relaxed))
+                };
+                let cpu_ms = self.shared.backend.cpu().as_millis() as u64;
+                let delay = if live.is_some() {
+                    self.shared.backend.delay()
+                } else {
+                    0
+                };
+                let mut ring = self.history.lock().unwrap_or_else(|e| e.into_inner());
+                let sequence = ring.back().map_or(1, |s| s.sequence + 1);
+                if ring.len() >= 17_280 {
+                    ring.pop_front();
+                }
+                ring.push_back(HealthSample {
+                    sequence,
+                    elapsed_ms: now.duration_since(origin).as_millis() as u64,
+                    unix_ms: std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_millis() as u64,
+                    phase,
+                    reconnects,
+                    cpu_ms,
+                    delay,
+                    input_gaps: read(|c| &c.capture_gaps),
+                    refills: read(|c| &c.reprimes),
+                    recovery_attempts: read(|c| &c.recoveries),
+                    backlog_guards: read(|c| &c.backlog_guards),
+                    safe_buffer: live.as_ref().is_some_and(|c| c.safe_buffer.load(Relaxed)),
+                    peak_hop_us: live.as_ref().map_or(0, |c| c.peak_hop_us.swap(0, Relaxed)),
+                    over_10ms: read(|c| &c.late_hops),
+                    period_frames: read(|c| &c.period_frames),
+                    period_error: read(|c| &c.period_error),
+                    queued: match read(|c| &c.queued) {
+                        0 => None,
+                        q => Some([q >> 16, q & 65535]),
+                    },
+                });
+                drop(ring);
+                next = now + Duration::from_secs(5);
+                g = self.shared.lock();
+                continue;
+            }
             g = self
                 .shared
                 .changed
-                .wait(g)
-                .unwrap_or_else(|e| e.into_inner());
+                .wait_timeout(g, next.saturating_duration_since(now))
+                .unwrap_or_else(|e| e.into_inner())
+                .0;
         }
         drop(g);
         let end = Instant::now() + limit;
@@ -1546,6 +1643,7 @@ fn work<B: Backend>(shared: &Arc<Shared<B>>) {
             delay = POLL;
         }
         let Some(route) = g.saved.route.clone() else {
+            g.asio_once = false;
             g.want = false;
             continue;
         };
@@ -1556,6 +1654,7 @@ fn work<B: Backend>(shared: &Arc<Shared<B>>) {
         if g.quit || !g.want || g.saved.route.as_ref() != Some(&route) {
             continue;
         }
+        let asio = std::mem::take(&mut g.asio_once);
         let result: io::Result<()> = match found {
             Err(e) => {
                 drop(g);
@@ -1563,6 +1662,9 @@ fn work<B: Backend>(shared: &Arc<Shared<B>>) {
             }
             Ok(()) => {
                 let controls = Arc::new(Controls::default());
+                if asio {
+                    controls.arm_asio();
+                }
                 controls.set_mute(g.saved.mute);
                 controls.reel.load(g.memory.tape());
                 g.live = Some(controls.clone());
@@ -1600,6 +1702,7 @@ fn work<B: Backend>(shared: &Arc<Shared<B>>) {
             detail: e.to_string(),
         });
         let Some(reason) = reason else {
+            g.asio_once = false;
             g.want = false;
             continue;
         };

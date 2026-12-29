@@ -10,7 +10,7 @@ try {
         'crates/cli/Cargo.toml', 'crates/cli/src/main.rs', 'crates/cli/src/audio.rs',
         'crates/host/Cargo.toml',
         'crates/host/src/lib.rs',
-        'crates/host/src/audio.rs',
+        'crates/host/src/audio.rs', 'crates/host/src/asio.rs', 'crates/host/src/placement.rs', 'docs/asio-input.md',
         'crates/host/src/record.rs',
         'crates/host/src/scope.rs',
         'crates/host/src/tape.rs',

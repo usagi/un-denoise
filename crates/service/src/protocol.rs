@@ -361,6 +361,8 @@ pub const NO_VOICE: &str = "choose a voice first";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Status {
+    #[serde(default)]
+    pub input_mode: String,
     pub phase: Phase,
     /// Set while waiting or failed.
     pub problem: Option<Problem>,
@@ -433,6 +435,10 @@ pub struct Device {
 #[serde(tag = "do", rename_all = "snake_case")]
 pub enum Request {
     Status,
+    /// Read one page of numeric history, newest first.
+    History {
+        before: u64,
+    },
     Devices,
     /// Audio since a position, for a display. Zero starts at the newest.
     /// The service copies audio for this only while requests keep coming.
@@ -441,6 +447,8 @@ pub enum Request {
     },
     /// Open the saved route.
     Start,
+    /// One explicit attempt on the saved route, only when stopped.
+    StartAsio,
     /// Save a route by endpoint IDs and open it, replacing a running one.
     StartRoute {
         input: String,
@@ -602,7 +610,29 @@ pub(crate) struct Message {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HealthSample {
+    pub sequence: u64,
+    pub unix_ms: u64,
+    pub elapsed_ms: u64,
+    pub cpu_ms: u64,
+    pub phase: Phase,
+    pub reconnects: u32,
+    pub refills: u32,
+    pub input_gaps: u32,
+    pub recovery_attempts: u32,
+    pub backlog_guards: u32,
+    pub safe_buffer: bool,
+    pub peak_hop_us: u32,
+    pub over_10ms: u32,
+    pub period_frames: u32,
+    pub period_error: u32,
+    pub delay: u32,
+    pub queued: Option<[u32; 2]>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Reply {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub history: Option<Vec<HealthSample>>,
     pub v: u32,
     /// The request was refused. The status is still current.
     pub error: Option<String>,

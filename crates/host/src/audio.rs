@@ -33,6 +33,7 @@ pub struct Device {
 /// Both peaks are absolute f32 bit patterns. Poll with swap(0, Relaxed).
 #[derive(Default)]
 pub struct Controls {
+    asio: AtomicU32,
     pub stop: AtomicBool,
     pub mute: AtomicBool,
     // Remember even a pulse entirely between two callbacks.
@@ -45,6 +46,13 @@ pub struct Controls {
     /// Post-submit estimate in frames. High half internal, low half endpoint.
     pub queued: AtomicU32,
     pub reprimes: AtomicU32,
+    pub recoveries: AtomicU32,
+    pub backlog_guards: AtomicU32,
+    pub peak_hop_us: AtomicU32,
+    pub late_hops: AtomicU32,
+    pub period_frames: AtomicU32,
+    pub period_error: AtomicU32,
+    pub safe_buffer: AtomicBool,
     /// WASAPI flags after the initial packet, not a lost sample count.
     pub capture_gaps: AtomicU32,
     pub scope: Scope,
@@ -59,6 +67,21 @@ pub struct Controls {
 }
 
 impl Controls {
+    pub fn check_asio(id: &str) -> io::Result<()> {
+        super::asio::executable(id).map(drop)
+    }
+    pub fn arm_asio(&self) {
+        self.asio.store(super::asio::ARMED, Release);
+    }
+    pub fn input_mode(&self) -> &'static str {
+        match self.asio.load(Acquire) {
+            1 => "asio_starting",
+            2 => "asio",
+            3 => "wasapi_fallback",
+            4 => "wasapi_gap",
+            _ => "wasapi",
+        }
+    }
     pub fn set_mute(&self, on: bool) {
         self.mute.store(on, Release);
         if on {
@@ -218,10 +241,50 @@ enum Way {
     /// The sound that programs play on an output device.
     Loopback,
 }
+// Capacity is a safety margin for delayed reads. This does not set the
+// engine period, nor should it increase the amount drained before rendering.
+fn shared_capacity(way: Way, reserve_ms: Option<&str>) -> i64 {
+    if way == Way::Capture && reserve_ms == Some("80") {
+        800_000
+    } else {
+        370_000
+    }
+}
+
+#[derive(Clone, Copy)]
+enum PeriodRequest {
+    Auto,
+    Exact(u32),
+}
+impl PeriodRequest {
+    fn select(self, default: u32, unit: u32, min: u32, max: u32) -> Option<u32> {
+        if unit == 0 || min > max {
+            return None;
+        }
+        let frames = match self {
+            Self::Auto => {
+                let target = 240.max(min);
+                let candidate = target.div_ceil(unit).checked_mul(unit)?;
+                if candidate >= default {
+                    return None;
+                }
+                candidate
+            }
+            Self::Exact(n) => n,
+        };
+        ((1..=480).contains(&frames)
+            && (min..=max).contains(&frames)
+            && frames.is_multiple_of(unit))
+        .then_some(frames)
+    }
+}
 struct Session {
+    drain_limit: u32,
     client: IAudioClient,
     size: u32,
     event: Event,
+    period: u32,
+    period_error: u32,
 }
 impl Session {
     fn open(id: &str, way: Way) -> io::Result<Self> {
@@ -253,16 +316,118 @@ impl Session {
                 } else {
                     0
                 };
-            client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 370000, 0, &format, None)?;
+            // Explicit opt-in only. Never change a capture or loopback session.
+            // A rejected shared period must not strand the normal audio path.
+            let low = if way == Way::Render {
+                std::env::var("UNDENOISE_RENDER_PERIOD")
+                    .ok()
+                    .and_then(|s| match s.as_str() {
+                        "auto" => Some(PeriodRequest::Auto),
+                        _ => s
+                            .parse::<u32>()
+                            .ok()
+                            .filter(|p| (1..=480).contains(p))
+                            .map(PeriodRequest::Exact),
+                    })
+            } else {
+                None
+            };
+            let mut period_error = 0;
+            let (client, period) = if let Some(request) = low {
+                use windows::core::Interface;
+                let attempt = (|| -> windows::core::Result<(IAudioClient, u32)> {
+                    let c: IAudioClient3 = device.Activate(CLSCTX_INPROC_SERVER, None)?;
+                    let mix = c.GetMixFormat()?;
+                    let result = (|| {
+                        let invalid = || {
+                            windows::core::Error::from_hresult(
+                                windows::Win32::Foundation::E_INVALIDARG,
+                            )
+                        };
+                        if (*mix).nSamplesPerSec != RATE
+                            || (*mix).nChannels != 2
+                            || (*mix).wBitsPerSample != 32
+                            || (*mix).nBlockAlign != 8
+                        {
+                            return Err(invalid());
+                        }
+                        if (*mix).wFormatTag == 65534 {
+                            if (*mix).cbSize < 22 {
+                                return Err(invalid());
+                            }
+                            // Copy before comparing: WAVEFORMATEXTENSIBLE is packed.
+                            let guid = (*mix.cast::<WAVEFORMATEXTENSIBLE>()).SubFormat;
+                            if guid
+                                != windows::core::GUID::from_u128(
+                                    0x00000003_0000_0010_8000_00aa00389b71,
+                                )
+                            {
+                                return Err(invalid());
+                            }
+                        } else if (*mix).wFormatTag != 3 {
+                            return Err(invalid());
+                        }
+                        let (mut default, mut unit, mut min, mut max) = (0, 0, 0, 0);
+                        c.GetSharedModeEnginePeriod(
+                            mix,
+                            &mut default,
+                            &mut unit,
+                            &mut min,
+                            &mut max,
+                        )?;
+                        let Some(frames) = request.select(default, unit, min, max) else {
+                            return match request {
+                                PeriodRequest::Auto => Ok(0),
+                                PeriodRequest::Exact(_) => Err(invalid()),
+                            };
+                        };
+                        c.InitializeSharedAudioStream(
+                            AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
+                            frames,
+                            mix,
+                            None,
+                        )?;
+                        Ok(frames)
+                    })();
+                    CoTaskMemFree(Some(mix.cast()));
+                    Ok((c.cast()?, result?))
+                })();
+                match attempt {
+                    Ok((_, 0)) => (client, 0),
+                    Ok(pair) => pair,
+                    Err(e) => {
+                        period_error = e.code().0 as u32;
+                        (client, 0)
+                    }
+                }
+            } else {
+                (client, 0)
+            };
+            let capacity = shared_capacity(
+                way,
+                std::env::var("UNDENOISE_CAPTURE_RESERVE_MS")
+                    .ok()
+                    .as_deref(),
+            );
+            if period == 0 {
+                client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, capacity, 0, &format, None)?;
+            }
             client.SetEventHandle(event.0)?;
             let size = client.GetBufferSize()?;
             if size == 0 || size > RATE {
                 return Err(invalid("unexpected device buffer size"));
             }
             Ok(Self {
+                drain_limit: if capacity == 800_000 {
+                    size.min(RATE * 37 / 1000)
+                } else {
+                    size
+                },
                 client,
                 size,
                 event,
+                period,
+                period_error,
             })
         }
     }
@@ -412,6 +577,58 @@ fn render_count(started: bool, available: usize, capacity: u32) -> usize {
     }
 }
 
+// After an underrun, buy headroom immediately. A smaller target merely
+// stops new submissions until padding drains. PathState slowly consumes
+// the resulting backlog at at most +1000 ppm, without skipping a packet.
+struct Reserve {
+    normal: u32,
+    headroom: usize,
+    retry: Option<Instant>,
+    excess_since: Option<Instant>,
+    cooldown: u64,
+}
+impl Reserve {
+    fn new(capacity: u32, period: u32) -> Self {
+        let tick = if period == 0 { HOP as u32 } else { period };
+        let normal = capacity.min(2 * tick);
+        Self {
+            normal,
+            headroom: HOP + tick as usize + 240 - normal as usize,
+            retry: None,
+            excess_since: None,
+            cooldown: 30,
+        }
+    }
+    fn refill(&mut self, now: Instant) {
+        self.excess_since = None;
+        self.retry = Some(now + Duration::from_secs(self.cooldown));
+        self.cooldown = (self.cooldown * 2).min(300);
+    }
+    // Empty endpoint padding with *enough* audio to write used to escape
+    // the underrun counter even as unsubmitted samples accumulated. Only
+    // widen on persistent excess and an empty endpoint, never reset here.
+    fn backlog(&mut self, now: Instant, padding: u32, pending: usize) -> bool {
+        let budget = self.normal as usize + self.headroom;
+        if self.retry.is_some() || pending + padding as usize <= budget + HOP {
+            self.excess_since = None;
+            return false;
+        }
+        let since = *self.excess_since.get_or_insert(now);
+        // Two input hops distinguish a transient burst from sustained
+        // starvation. Waiting a second can bank hundreds of ms of audio
+        // that even the maximum clock correction drains only at 1 ms/s.
+        padding == 0 && now.duration_since(since) >= Duration::from_millis(20)
+    }
+    fn restore(&mut self, now: Instant) -> bool {
+        if self.retry.is_some_and(|deadline| now >= deadline) {
+            self.retry = None;
+            true
+        } else {
+            false
+        }
+    }
+}
+
 struct Running<'a>(&'a Controls);
 impl Drop for Running<'_> {
     fn drop(&mut self) {
@@ -492,6 +709,21 @@ fn run_inner(
     let mut processor = open()?;
     let delay = processor.latency();
     let mut state = PathState::new(delay)?;
+    let mut adapter = if !played
+        && controls
+            .asio
+            .compare_exchange(super::asio::ARMED, super::asio::FALLBACK, Acquire, Relaxed)
+            .is_ok()
+    {
+        super::asio::Input::open(input_id)
+            .ok()
+            .and_then(|mut a| a.prime(&controls.stop).then_some(a))
+    } else {
+        None
+    };
+    if controls.stop.load(Relaxed) {
+        return Ok(());
+    }
     let output = Session::open(output_id, Way::Render)?;
     let hum = played.then(|| Hum::start(input_id)).transpose()?;
     let way = if played { Way::Loopback } else { Way::Capture };
@@ -507,11 +739,17 @@ fn run_inner(
         let capture: IAudioCaptureClient = input.client.GetService()?;
         let render: IAudioRenderClient = output.client.GetService()?;
         let _priority = Priority(AvSetMmThreadCharacteristicsW(w!("Pro Audio"), &mut 0)?);
+        let mut placement = if played {
+            None
+        } else {
+            super::placement::Placement::configured()
+        };
         let mut started = false;
-        // Keep the two-hop budget split across the endpoint and drift buffer.
-        // On a missed deadline use the original reserve for this session.
-        let mut goal = output.size.min(720);
-        state.reserve = 2 * HOP - goal as usize;
+        let mut reserve = Reserve::new(output.size, output.period);
+        controls.period_error.store(output.period_error, Relaxed);
+        controls.period_frames.store(output.period, Relaxed);
+        let mut goal = reserve.normal;
+        state.reserve = reserve.headroom;
         let mut first = true;
         let mut last_input = Instant::now();
         let mut last_output = last_input;
@@ -528,7 +766,7 @@ fn run_inner(
             // An auto-reset event may stand for multiple packets. Bound the
             // drain to one endpoint buffer so the render side cannot starve.
             let mut drained = 0;
-            while drained < input.size && capture.GetNextPacketSize()? > 0 {
+            while drained < input.drain_limit && capture.GetNextPacketSize()? > 0 {
                 if controls.stop.load(Relaxed) {
                     return Ok(());
                 }
@@ -567,7 +805,22 @@ fn run_inner(
                     rest = later;
                     if filled == HOP {
                         filled = 0;
+                        let begin = Instant::now();
+                        if let Some(source) = &mut adapter {
+                            let mode =
+                                source.select(&mut hop, muted || controls.mute.load(Acquire));
+                            controls.asio.store(mode, Release);
+                        }
+                        let cycles = placement.as_ref().and_then(|p| p.cycles());
                         processor.process(&hop, &mut wet)?;
+                        if placement.as_mut().is_some_and(|p| !p.finish(cycles)) {
+                            placement = None;
+                        }
+                        let us = begin.elapsed().as_micros().min(u32::MAX as u128) as u32;
+                        controls.peak_hop_us.fetch_max(us, Relaxed);
+                        if us > 10_000 {
+                            controls.late_hops.fetch_add(1, Relaxed);
+                        }
                         let bypass = state.append(&hop, &wet, controls)?;
                         tap(&hop, &wet, delay, muted, bypass)?;
                     }
@@ -577,6 +830,22 @@ fn run_inner(
                 hum.fill()?;
             }
             let pad = output.client.GetCurrentPadding()?;
+            let now = Instant::now();
+            if started
+                && goal < output.size
+                && reserve.backlog(now, pad, state.queue.len() + filled)
+            {
+                reserve.refill(now);
+                goal = output.size;
+                state.reserve = reserve.headroom.max(HOP);
+                controls.safe_buffer.store(true, Relaxed);
+                controls.backlog_guards.fetch_add(1, Relaxed);
+            } else if started && pad > 0 && reserve.restore(now) {
+                goal = reserve.normal;
+                state.reserve = reserve.headroom;
+                controls.recoveries.fetch_add(1, Relaxed);
+                controls.safe_buffer.store(false, Relaxed);
+            }
             let room = goal.saturating_sub(pad) as usize;
             let available = state.renderable(room);
             // An empty queue is a snapshot, not proof of lost samples. A
@@ -587,13 +856,30 @@ fn run_inner(
                 controls.running.store(false, Relaxed);
                 controls.reprimes.fetch_add(1, Relaxed);
                 started = false;
+                reserve.refill(Instant::now());
+                controls.safe_buffer.store(true, Relaxed);
                 goal = output.size;
-                state.reserve = HOP;
+                state.reserve = reserve.headroom.max(HOP);
                 controls.queued.store(0, Relaxed);
                 state.level = 0.;
                 state.step = 1.;
             }
-            let n = render_count(started, available, goal);
+            // Reset invalidates both padding and the old available count.
+            // Some drivers consume a full period immediately on Start.
+            // Retain one input hop for that first render wake.
+            let n = if !started && state.queue.len() < goal as usize + state.reserve + HOP {
+                0
+            } else {
+                render_count(
+                    started,
+                    if started {
+                        available
+                    } else {
+                        state.renderable(goal as usize)
+                    },
+                    goal,
+                )
+            };
             if controls.stop.load(Relaxed) {
                 break;
             }
@@ -845,4 +1131,91 @@ mod tests {
         run(|| unreachable!("opened"), "in", "out", &c).unwrap();
         assert!(!c.running.load(Relaxed));
     }
+}
+
+#[test]
+fn reserve_returns_and_backs_off_after_repeated_starvation() {
+    let mut b = Reserve::new(1776, 0);
+    assert_eq!((b.normal, b.headroom), (960, 240));
+    let t = Instant::now();
+    b.refill(t);
+    assert!(!b.restore(t + Duration::from_secs(29)));
+    assert!(b.restore(t + Duration::from_secs(30)));
+    assert!(!b.restore(t + Duration::from_secs(31)));
+    b.refill(t + Duration::from_secs(32));
+    assert!(!b.restore(t + Duration::from_secs(91)));
+    assert!(b.restore(t + Duration::from_secs(92)));
+    for _ in 0..10 {
+        b.refill(t);
+    }
+    assert_eq!(b.cooldown, 300);
+    let short = Reserve::new(256, 128);
+    assert_eq!((short.normal, short.headroom), (256, 592));
+}
+
+#[test]
+fn excess_reserve_drains_without_a_hard_cut() {
+    let controls = Controls::default();
+    let mut path = PathState::new(0).unwrap();
+    path.reserve = 240;
+    path.queue.extend(std::iter::repeat_n(0.25, 1296));
+    let mut out = [0.; 960];
+    for _ in 0..5000 {
+        path.queue.extend(std::iter::repeat_n(0.25, HOP));
+        assert_eq!(path.renderable(HOP), HOP);
+        path.render(&mut out, &controls);
+        assert!((1.0..=1.001).contains(&path.step));
+        assert!(out.iter().all(|&x| x == 0.25));
+    }
+    assert!(path.queue.len().abs_diff(240) < 20);
+}
+
+#[test]
+fn growing_backlog_with_no_reprime_is_detected() {
+    let mut b = Reserve::new(1776, 0);
+    let t = Instant::now();
+    let sec = Duration::from_secs(1);
+    assert!(!b.backlog(t, 0, 4000));
+    assert!(!b.backlog(t + sec, 0, 600));
+    assert!(!b.backlog(t + sec * 2, 0, 4000));
+    assert!(!b.backlog(t + sec * 3, 480, 5000));
+    assert!(b.backlog(t + sec * 4, 0, 5100));
+    b.refill(t + sec * 4);
+    assert!(!b.backlog(t + sec * 7, 0, 5200));
+}
+
+#[test]
+fn auto_period_respects_device_quantum_and_avoids_fixed_streams() {
+    use PeriodRequest::*;
+    assert_eq!(Auto.select(480, 1, 128, 480), Some(240));
+    assert_eq!(Auto.select(480, 48, 336, 480), Some(336));
+    assert_eq!(Auto.select(480, 64, 128, 480), Some(256));
+    assert_eq!(Auto.select(480, 480, 480, 480), None);
+    assert_eq!(Auto.select(240, 1, 128, 240), None);
+    assert_eq!(Auto.select(480, 0, 128, 480), None);
+    assert_eq!(Exact(128).select(480, 1, 128, 480), Some(128));
+    assert_eq!(Exact(241).select(480, 48, 144, 480), None);
+}
+
+#[test]
+fn empty_endpoint_widens_only_after_two_hops_of_excess() {
+    let mut b = Reserve::new(1776, 0);
+    let t = Instant::now();
+    let at = |ms| t + Duration::from_millis(ms);
+    assert!(!b.backlog(t, 0, 1680));
+    assert!(!b.backlog(at(10), 0, 1681));
+    assert!(!b.backlog(at(29), 0, 2160));
+    assert!(!b.backlog(at(30), 240, 2160));
+    assert!(b.backlog(at(31), 0, 2400));
+}
+
+#[test]
+fn extra_capture_space_does_not_change_render_or_loopback() {
+    for way in [Way::Capture, Way::Render, Way::Loopback] {
+        assert_eq!(shared_capacity(way, None), 370_000);
+        assert_eq!(shared_capacity(way, Some("0")), 370_000);
+    }
+    assert_eq!(shared_capacity(Way::Capture, Some("80")), 800_000);
+    assert_eq!(shared_capacity(Way::Render, Some("80")), 370_000);
+    assert_eq!(shared_capacity(Way::Loopback, Some("80")), 370_000);
 }

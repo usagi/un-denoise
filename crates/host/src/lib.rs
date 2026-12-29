@@ -120,7 +120,9 @@ mod tests {
         assert!(module_path(&std::env::temp_dir().join("plugin.dll")).is_err());
     }
 }
+mod asio;
 mod audio;
+mod placement;
 mod scope;
 mod tape;
 pub use audio::{

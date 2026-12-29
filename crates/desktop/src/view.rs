@@ -2435,6 +2435,7 @@ mod tests {
             name: format!("{id} name"),
         };
         Box::new(Status {
+            input_mode: "wasapi".into(),
             phase,
             problem: matches!(phase, Phase::Waiting | Phase::Failed).then(|| Problem {
                 reason: Reason::DeviceMissing,
