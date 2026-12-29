@@ -173,9 +173,11 @@ mod tests {
             let mut buf = vec![0; DragQueryFileW(drop, 0, None) as usize + 1];
             let n = DragQueryFileW(drop, 0, Some(&mut buf));
             ReleaseStgMedium(&mut medium);
+            // The shell may expand an 8.3 component in the temporary path.
+            let offered = String::from_utf16(&buf[..n as usize]).unwrap();
             assert_eq!(
-                String::from_utf16(&buf[..n as usize]).unwrap(),
-                path.to_string_lossy()
+                std::fs::canonicalize(offered).unwrap(),
+                path.canonicalize().unwrap()
             );
             Ok(())
         })
