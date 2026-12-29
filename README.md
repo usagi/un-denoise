@@ -1,21 +1,51 @@
 # U.N. DeNoise
 
-**マイクの雑音を CPU で抑えて、Discord や OBS に届ける。鼻歌から作った MIDI は、そのまま DAW へ。**
+## GPUはゲームに。雑音除去はCPUに。
 
-[Windows x64 版をダウンロード](https://github.com/usagi/un-denoise/releases/latest) · [日本語マニュアル](docs/manual.ja.md) · [English](#english) · [English manual](docs/manual.en.md)
+**低負荷・低遅延のリアルタイム雑音除去。** キーボードの打鍵音やファンの音を抑えて、あなたの声をクリアに届けます。DiscordやVRChatでの会話に、TwitchやYouTubeでの配信に。
 
-U.N. DeNoise は Windows の通知領域に常駐するマイク処理アプリです。雑音除去には DPDFNet2 を使い、PC 内の CPU で処理します。雑音除去に GPU やクラウドへの音声送信は必要ありません。
+雑音除去はPCの中で完結。GPUもクラウドへの音声送信も不要です。
 
-![声の星座でマイクから送信先までの処理を選び、右の円窓で声を確認する画面](docs/images/manual-stars.png)
+**無料 · オープンソース · Windows x64**
 
-## どんな場面で使える？
+[Windows x64 版をダウンロード](https://github.com/usagi/un-denoise/releases/latest) · [使い方](docs/manual.ja.md) · [English](#english)
 
-| 使う場面 | できること |
+![声の星座と送信中の円窓](docs/images/show-stars-ja.png)
+
+<sub>画面は合成音声と機器名の表示例です。画面内の負荷・遅延は実機の測定結果ではありません。</sub>
+
+## 雑音除去のほかに、こんなこともできます。
+
+<sub>使わない機能はOFFに。OFFにした機能の音声処理負荷は実質ゼロです。</sub>
+
+| **自分の声を、もう少し好みの声に** | **笑い声が大きくなっても安心** |
 | --- | --- |
-| **配信・VTuber** | 声を変える VST3 を通し、[OBS に透過字幕を重ねる](docs/manual.ja.md#字幕を出す)。読み上げ音声や U.N. アバターの口の動きも設定できます。 |
-| **Discord でゲーム** | 打鍵音や空調音を抑えます。比較試聴で保持を開始すると、直近 30 秒までのマイク音と送信音を自分のヘッドホンで聴き比べられます。 |
-| **Teams・Zoom で会議** | 「声を整える」で声の高さや響き、明瞭さを調整し、音量のばらつきを抑えます。相手側の雑音が気になるときは、通話アプリの出力を別に設定して受信音も処理できます。 |
-| **作曲・DTM** | [鼻歌を MIDI に](docs/manual.ja.md#鼻歌を-midi-に)して、メロディーを楽器トラックへドラッグ。仮想 MIDI ポートは不要です。 |
+| ![自分の声を、もう少し好みの声に](docs/images/show-vocal-ja.png) | ![笑い声が大きくなっても安心](docs/images/show-volume-ja.png) |
+| 音程はそのまま、響きだけを変えてみませんか。高さとフォルマントを別々に調整し、低音の厚みや高音の明るさも仕上げられます。 | 大きな声を抑えて音量を安定させ、耳に刺さるサ行をやわらげます。追加のプラグインは不要です。 |
+
+| **VRChatでも、いつもの声で** | **相手にはどう聞こえる？** |
+| --- | --- |
+| ![VRChatでも、いつもの声で](docs/images/show-guard-ja.png) | ![相手にはどう聞こえる？](docs/images/show-compare-ja.png) |
+| VST3ホストを内蔵。EQやボイスチェンジャーなど最大8個のエフェクトを好きな順番で。声変換には **止まったら、声を送らない** を選べます。 | 比較試聴をオンにして話すと、直近30秒までの同じ箇所を加工前と加工後で聴き比べられます。試聴は自分のヘッドホンで。 |
+
+| **TwitchやYouTubeの配信に字幕を** | **鼻歌から、そのまま作曲へ** |
+| --- | --- |
+| ![TwitchやYouTubeの配信に字幕を](docs/images/show-caption-ja.png) | ![鼻歌から、そのまま作曲へ](docs/images/show-drag-ja.png) |
+| [字幕連携](docs/manual.ja.md#字幕を出す) でコピーしたURLをOBSのブラウザソースに貼ると、映像に字幕が重なります。色や書体はCSSで調整できます。 | [単音で歌って採譜を止めたら](docs/manual.ja.md#鼻歌を-midi-に)、**DAW へドラッグ** を楽器トラックの好きな小節へ。仮想MIDIポートは不要です。 |
+
+| **フレンドの打鍵音も、こちら側で低減** | **話した言葉を、好きな声で読み上げる** |
+| --- | --- |
+| ![フレンドの打鍵音も、こちら側で低減](docs/images/show-guest-ja.png) | ![話した言葉を、好きな声で読み上げる](docs/images/show-speak-ja.png) |
+| 通話アプリの出力を別に設定して、自分のヘッドホンに届く音を処理します。相手に設定を変えてもらう必要はありません。 | マイクの声を文字に変え、Windowsの音声や対応する読み上げソフトで話せます。 |
+
+<details>
+<summary>話し声に合わせてアバターの口を動かす</summary>
+
+同じPC上の対応するU.N.アバターアプリへ、音声を渡さずに口の動きを送ります。
+
+![話し声に合わせてアバターの口を動かす](docs/images/show-avatar-ja.png)
+
+</details>
 
 ## 最初の通話まで
 
@@ -24,11 +54,6 @@ U.N. DeNoise は Windows の通知領域に常駐するマイク処理アプリ�
 3. Discord や OBS のマイク入力に **CABLE Output** を選びます。話しながら、受信側のメーターが動くことを確認してください。
 
 **× で窓を閉じても送信は続きます。** 一時的に声を切るにはミュート、接続を切るには停止、完全に終了するには通知領域のアイコンから終了を選びます。機器を選び直す間も、切り替えを確定するまでは元の送信先が有効です。
-
-| 鼻歌を DAW へ | 字幕を OBS へ |
-| --- | --- |
-| ![採譜と MIDI のドラッグ操作](docs/images/manual-tune.png) | ![字幕の認識方式と配信設定](docs/images/manual-caption.png) |
-| 単音で歌い、採譜をオフにして **DAW へドラッグ** を楽器トラックの置きたい小節へ。 | **字幕連携 › → OBS → URLをコピー** で取得した URL を OBS のブラウザソースに貼ります。 |
 
 ## 配信前に確認すること
 
@@ -40,20 +65,52 @@ U.N. DeNoise は Windows の通知領域に常駐するマイク処理アプリ�
 
 ## English
 
-**Clean up your mic on the CPU for Discord or OBS, or hum a melody and drag it into your DAW as MIDI.**
+### Keep your GPU for gaming. Let your CPU handle the noise.
+
+**Low-overhead, low-latency noise suppression in real time.** Call out a play on Discord, catch up with friends in VRChat or go live on Twitch. Cut keyboard clicks and fan noise while keeping your voice clear.
+
+Noise suppression runs locally on your CPU. No GPU or cloud upload required.
+
+**Free · Open source · Windows x64**
 
 [Download for Windows x64](https://github.com/usagi/un-denoise/releases/latest) · [English manual](docs/manual.en.md) · [License and branding](#scope-and-licenses)
 
-U.N. DeNoise runs in the Windows system tray. DPDFNet2 suppresses microphone noise locally on the CPU without a GPU or cloud upload.
+![Microphone effects and live voice display](docs/images/show-stars-en.png)
 
-![Microphone processing chain and live voice display](docs/images/manual-stars-en.png)
+<sub>Screenshots use synthetic audio and example device names. The meters are not hardware benchmarks.</sub>
 
-| Use case | What you can do |
+### More than noise suppression
+
+<sub>Turn on only what you need. Disabled features add virtually no audio processing overhead.</sub>
+
+| **Change the tone, keep the pitch** | **Tame loud moments and sharp S sounds** |
 | --- | --- |
-| **Streaming and VTubing** | Add voice effects, [overlay transparent captions in OBS](docs/manual.en.md#show-captions), use text-to-speech or drive a U.N. avatar’s mouth. |
-| **Gaming on Discord** | Reduce keyboard and fan noise. Enable comparison playback to hear up to 30 seconds of mic input and processed output in your headphones. |
-| **Teams and Zoom calls** | Adjust pitch, resonance and clarity, and even out volume. Route incoming audio separately to reduce noise from other callers. |
-| **Songwriting** | [Hum a single-note melody](docs/manual.en.md#hum-into-midi), stop transcription and drag **Drag to DAW** onto an instrument track. No virtual MIDI port is required for drag-and-drop. |
+| ![Change the tone, keep the pitch](docs/images/show-vocal-en.png) | ![Tame loud moments and sharp S sounds](docs/images/show-volume-en.png) |
+| Adjust pitch and formants independently. Add warmth to the low end or brighten the highs without installing a plug-in. | Smooth out sudden jumps in volume and soften sibilance with the built-in level controls and de-esser. |
+
+| **Take your voice effects into VRChat** | **Hear what you sound like** |
+| --- | --- |
+| ![Take your voice effects into VRChat](docs/images/show-guard-en.png) | ![Hear what you sound like](docs/images/show-compare-en.png) |
+| Use the built-in VST3 host to chain up to eight effects, from EQs to voice changers. For voice conversion, select **Send nothing if it stops**. | Enable comparison playback, speak, then switch between the raw mic and processed audio at the same point in the last 30 seconds. Listen on headphones. |
+
+| **Caption your Twitch or YouTube stream** | **Turn a hum into a MIDI clip** |
+| --- | --- |
+| ![Caption your Twitch or YouTube stream](docs/images/show-caption-en.png) | ![Turn a hum into a MIDI clip](docs/images/show-drag-en.png) |
+| Copy the [caption URL](docs/manual.en.md#show-captions) into an OBS browser source. Style the transparent overlay with CSS. | [Hum one note at a time](docs/manual.en.md#hum-into-midi), stop transcription, then drag **Drag to DAW** onto an instrument track. No virtual MIDI port required. |
+
+| **Quiet a friend’s keyboard on your end** | **Speak through a voice you choose** |
+| --- | --- |
+| ![Quiet a friend’s keyboard on your end](docs/images/show-guest-en.png) | ![Speak through a voice you choose](docs/images/show-speak-en.png) |
+| Route call audio separately to reduce noise in your headphones. Your friends don’t need to change their setup. | Turn speech into text and have a Windows voice or a supported speech synthesizer read it aloud. |
+
+<details>
+<summary>Lip sync a U.N. avatar</summary>
+
+Send mouth movements to a compatible U.N. avatar app on the same PC without passing it the audio.
+
+![Lip sync a U.N. avatar](docs/images/show-avatar-en.png)
+
+</details>
 
 ### Your first call
 
