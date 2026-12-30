@@ -28,6 +28,7 @@ pub enum Ask {
 }
 
 pub enum News {
+    Setup(Result<(), String>),
     Status(Box<Status>),
     Devices(Vec<Device>),
     /// Plug-in files found in the usual folders.

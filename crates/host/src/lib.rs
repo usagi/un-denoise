@@ -126,8 +126,8 @@ mod placement;
 mod scope;
 mod tape;
 pub use audio::{
-    available, default_output, devices, play, record, run, run_played, watch_devices, Controls,
-    Device,
+    available, default_output, default_roles, devices, play, record, run, run_played,
+    watch_devices, Controls, Device,
 };
 pub use scope::{Scope, SCOPE_READ};
 pub use tape::{Player, Reel, Take, Tape};

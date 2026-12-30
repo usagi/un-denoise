@@ -49,7 +49,7 @@
 
 ## 最初の通話まで
 
-1. [VB-CABLE](https://vb-audio.com/Cable/) などの仮想オーディオケーブルを別途用意します。ダウンロードした ZIP をすべて展開し、`undenoise-desktop.exe` を開きます。
+1. ZIP を展開し、`undenoise-desktop.exe` → **マイクを設定する**。仮想ケーブルがなければ画面から [VB-CABLE](https://vb-audio.com/Cable/) を導入できます（任意・管理者承認と PC 再起動が必要）。
 2. マイクを選び、声の出口を **CABLE Input** にして **これで始める** を押します。スピーカーを出口にするとハウリングのおそれがあります。
 3. Discord や OBS のマイク入力に **CABLE Output** を選びます。話しながら、受信側のメーターが動くことを確認してください。
 
@@ -59,7 +59,7 @@
 
 - **声を変えるとき**　外部 VST3 エフェクトを最大 8 個、それぞれ別プロセスで実行します。楽器は対象外です。保護していないエフェクトが落ちると、その段を通さずに音声が流れます。声変換には **止まったら、声を送らない** を有効にしてください。起動中・処理が間に合わないとき・停止時には、元の声の代わりに無音を送ります。送信中に保護を解除したり、保護中のエフェクトを切ったり外したりすると、自動でミュートします。
 - **字幕を使うとき**　音声認識モデルは追加ダウンロードです。日本語の軽量認識は CPU、日本語の高精度認識と英語認識は GPU を使います。字幕は HTTP、WebSocket、UNLink（`captions/v1`）でも取得できます。
-- **動作環境**　正式版は Windows x64・WASAPI 対応、ASIO 非対応です。仮想ケーブル、外部 VST3、声変換用モデルは別途用意してください。CPU 負荷と遅延は機器や設定によって変わります。小声や語頭が弱くなったり、打鍵音が残ったりする場合があります。
+- **動作環境**　正式版は Windows x64・WASAPI 対応、ASIO 非対応です。外部 VST3、声変換用モデルは別途用意してください。CPU 負荷と遅延は機器や設定によって変わります。小声や語頭が弱くなったり、打鍵音が残ったりする場合があります。
 
 自作コードは [MIT](LICENSE) です。公式ロゴ・アプリアイコンには[別の利用条件](licenses/branding.md)があります。
 
@@ -114,7 +114,7 @@ Send mouth movements to a compatible U.N. avatar app on the same PC without pass
 
 ### Your first call
 
-1. Install a virtual audio cable such as [VB-CABLE](https://vb-audio.com/Cable/) separately. Extract the entire ZIP and open `undenoise-desktop.exe`.
+1. Extract the ZIP, open `undenoise-desktop.exe` and select **Set up microphone**. You can install [VB-CABLE](https://vb-audio.com/Cable/) here if needed (optional, requires administrator approval and a restart).
 2. Select your mic, choose **CABLE Input** as the output and press **Start with these**. Avoid speakers to prevent feedback.
 3. Select **CABLE Output** as the microphone in Discord or OBS. Speak and check the meter in that app.
 
@@ -124,7 +124,7 @@ Send mouth movements to a compatible U.N. avatar app on the same PC without pass
 
 - **Voice effects.** Run up to eight external VST3 effects in separate processes. Instruments are unsupported. An unguarded effect can be bypassed if it crashes. For voice changers, enable **Send nothing if it stops**. This sends silence while the effect starts, misses its deadline or is stopped. Turning off the guard, disabling a guarded effect or removing it while live mutes the mic.
 - **Captions.** Download a recognition model first. Lightweight Japanese recognition uses the CPU. High-accuracy Japanese and English recognition require a GPU. Paste the OBS URL into a browser source, or receive captions over HTTP, WebSocket or UNLink (`captions/v1`).
-- **Requirements.** The Windows x64 release supports WASAPI only. ASIO is unsupported. Virtual audio cables, external VST3 effects and voice conversion models are separate. CPU use and latency depend on hardware and settings. Quiet speech or word onsets can be attenuated, and some keyboard noise may remain.
+- **Requirements.** The Windows x64 release supports WASAPI only. ASIO is unsupported. External VST3 effects and voice conversion models are separate. CPU use and latency depend on hardware and settings. Quiet speech or word onsets can be attenuated, and some keyboard noise may remain.
 
 ## Build and test
 
@@ -157,7 +157,7 @@ official UNPM 2.12.0 Windows ZIP, the reviewed model file and the reviewed GPU
 worker of U.N. Connect. The SHA-256 of each is checked. `--rehearsal` marks a local trial.
 
 ~~~sh
-cargo run -p xtask --locked --offline -- make-unpm-package --rehearsal --version 1.0.0 --model dpdfnet2-48k.unmodel --whisper vac-stt-worker-vulkan.exe --manager-zip un-packagemanager-2.12.0-windows-x86_64.zip
+cargo run -p xtask --locked --offline -- make-unpm-package --rehearsal --version 1.1.0 --model dpdfnet2-48k.unmodel --whisper vac-stt-worker-vulkan.exe --manager-zip un-packagemanager-2.12.0-windows-x86_64.zip
 ~~~
 
 The weights are not part of this repository. The package adds them together

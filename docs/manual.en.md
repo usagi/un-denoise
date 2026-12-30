@@ -6,9 +6,9 @@ U.N. DeNoise removes keyboard, fan and other noise from your microphone and pass
 
 ## Start in 3 steps
 
-1. **Install a virtual cable.** It carries your voice to the call app. If you have none, install [VB-CABLE](https://vb-audio.com/Cable/) or a similar one. It is not included.
-2. **Choose and start.** Open `undenoise-desktop.exe`. Press **Choose microphone and output**. Pick your microphone, then the output (`CABLE Input` for VB-CABLE), and press **Start with these**.
-3. **Select it in the call app.** In Discord, OBS and so on, choose the other end of the same cable (`CABLE Output`) as the microphone.
+1. Select **Set up microphone** and choose your physical mic. If you need a virtual cable, choose **Install VB-CABLE**.
+2. Choose **Use cable** to select **CABLE Input**, then **Start with these**. For another device, choose **All outputs**.
+3. Select **CABLE Output** as the mic in Discord, OBS or VRChat. For system defaults, see **Settings → Windows and app setup → Windows**.
 
 Do not choose speakers as the output. Your own voice would echo loudly.
 
@@ -21,11 +21,13 @@ Do not choose speakers as the output. Your own voice would echo loudly.
 
 Choose your physical microphone first. Matching device names have bracketed tags. If unsure, unplug one unused device, select **Rescan devices** and check which tag remains. Reconnect it and rescan again.
 
-On the output screen, open **VB-CABLE setup**. If needed, download the Windows ZIP from the official site, extract all files, run setup as administrator and restart Windows. If only one end appears, check that both playback and recording devices are enabled in Windows. Automatic detection uses standard names and may miss renamed or alternative cables.
+**Call setup** offers VB-CABLE (Donationware) from [VB-Audio](https://vb-audio.com/Cable/). Choosing install downloads and verifies the official package and requests administrator approval. See the [vendor’s terms and donation options](https://vb-audio.com/Services/licensing.htm). Default speakers or microphones may change. Save your work, restart Windows yourself and open DeNoise again.
+
+Previous default names and IDs are saved locally. To restore a changed device, right-click it in Playback or Recording and set the corresponding default or communications role. After checking following restart, choose **Clear record and continue**. If one end is missing, check for disabled or renamed devices.
 
 ![VB-CABLE setup](images/manual-cable-en.png)
 
-Choose **CABLE Input** as the DeNoise output. Select **CABLE Output** as the input in Discord's Voice & Video settings or as the Audio Input Capture device in OBS. Keep Windows defaults unchanged. Before going live, speak and watch the receiving meter, then mute DeNoise and check that it stops. If it keeps moving, check for a second capture of your raw microphone.
+Choose **CABLE Input** as the DeNoise output. Select **CABLE Output** as the input in Discord's Voice & Video settings or as the Audio Input Capture device in OBS. Alternatively, for apps using defaults, set CABLE Output as both default and communications microphone in Windows Recording. Keep your usual speakers. Before going live, speak and watch the receiving meter, then mute DeNoise and check that it stops. If it keeps moving, check for a second capture of your raw microphone.
 
 </details>
 
@@ -36,7 +38,7 @@ Choose **CABLE Input** as the DeNoise output. Select **CABLE Output** as the inp
 - **■ Stop** stops processing. **Start** resumes processing and preserves mute.
 - Press the **quality name** at bottom right and choose Rich, Mid, Simple or off. The window and controls change appearance. Off hides the live trace. Audio and control positions stay the same. Hiding the window stops drawing and fetching waveforms. Reopening it restores your chosen view.
 - **×** hides the window. **Sending continues.** Click the tray icon to reopen it. Use **Stop** to stop audio processing. To close the app completely, right-click the tray icon and choose **Quit**.
-- **Devices**: Your current route stays active while you choose. Use **Mute** at the top first if needed. Choose the microphone and output, then press **Switch devices**. Use **Back** or Esc to go back one step at a time and cancel. Mute stays on.
+- **Settings → Change microphone and output**: Your current route stays active while you choose. Use **Mute** at the top first if needed. Choose the microphone and output, then press **Switch devices**. Use **Back** or Esc to go back one step at a time and cancel. Mute stays on.
 
 (The pictures were taken with a made-up voice and made-up devices. The load figures differ from real use.)
 
@@ -223,7 +225,7 @@ A VST3 effect that turns your voice into another one works too. Get one yourself
 The window follows the language of Windows. To change it, right-click the icon in the corner of the taskbar and choose **言語 / Language**. The change takes effect at once.
 
 ### Automatic start
-Right-click the icon in the corner of the taskbar and choose **Start at sign-in**. Choose it again to turn it off. If your voice was getting through when you last quit, it starts with the same devices and mute state. No window opens then, only the icon appears. Press the icon to open the window.
+Use **Settings → Launch at sign-in** or right-click the tray icon and choose **Start at sign-in**. Choose it again to turn it off. If your voice was getting through when you last quit, it starts with the same devices and mute state. No window opens then, only the icon appears. Press the icon to open the window.
 
 ### Unplugged devices
 U.N. DeNoise waits for the same device and continues when it returns. It never switches to another microphone by itself.

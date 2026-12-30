@@ -75,6 +75,9 @@ pub enum Event {
 
 static MARK: AtomicU8 = AtomicU8::new(0);
 static MUTED: AtomicBool = AtomicBool::new(false);
+pub(crate) fn startup() -> Option<&'static SignIn> {
+    SIGN_IN.get()
+}
 static SIGN_IN: OnceLock<SignIn> = OnceLock::new();
 /// The choice, not the language in use: 0 follows Windows, then the places in `LANGUAGES`.
 static LANGUAGE: AtomicU8 = AtomicU8::new(0);

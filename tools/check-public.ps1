@@ -6,7 +6,7 @@ try {
     if ($LASTEXITCODE) { throw 'Cannot enumerate candidate files.' }
     $allowed = @(
         '.gitattributes', '.gitignore', 'Cargo.toml', 'Cargo.lock', 'LICENSE', 'README.md',
-        'docs/releases/1.0.0-beta.1.md', 'docs/releases/1.0.0.md', 'docs/architecture.md', 'docs/research.md', '.github/workflows/windows.yml', 'tools/check-public.ps1', 'tools/test-audio.ps1',
+        'docs/releases/1.0.0-beta.1.md', 'docs/releases/1.0.0.md', 'docs/releases/1.1.0.md', 'docs/architecture.md', 'docs/research.md', '.github/workflows/windows.yml', 'tools/check-public.ps1', 'tools/test-audio.ps1',
         'crates/cli/Cargo.toml', 'crates/cli/src/main.rs', 'crates/cli/src/audio.rs',
         'crates/host/Cargo.toml',
         'crates/host/src/lib.rs',
@@ -51,7 +51,7 @@ try {
         'crates/desktop/src/parts.rs',
         'crates/desktop/src/shelf.rs',
         'crates/desktop/src/signin.rs',
-        'crates/desktop/src/view/map.rs',
+        'crates/desktop/src/view/map.rs', 'crates/desktop/src/view/setup.rs', 'crates/desktop/src/view/cable.ps1',
         'crates/desktop/src/trail.rs',
         'crates/desktop/src/widen.rs',
         'crates/desktop/src/words.rs',
@@ -190,6 +190,3 @@ try {
     }
     Write-Output "Public candidate paths verified ($($paths.Count) files)."
 } finally { Pop-Location }
-
-
-

@@ -22,6 +22,7 @@ pub use protocol::*;
 pub use service::{Backend, Service, Studio, both_ends};
 pub use settings::{Settings, default_path};
 pub use speech::Speaker;
+pub use undenoise_host::default_roles;
 
 /// An update that broke off leaves files of two versions side by side. Refuse to start on them.
 /// Call before settings are read or a device is opened.

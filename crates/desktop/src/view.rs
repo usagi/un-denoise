@@ -83,6 +83,17 @@ enum Act {
     // Choosing devices
     Devices,
     Device(usize),
+    MoreRoles,
+    AcceptRoles,
+    InstallCable,
+    Sound(bool),
+    SignIn,
+    Guide(usize),
+    CopyDevice,
+    Finish,
+    RestoreRoles,
+    RescanRoles,
+    StartCable,
     CableHelp,
     CableSite,
     RefreshDevices,
@@ -181,6 +192,8 @@ enum Page {
     Home,
     Inputs,
     Outputs,
+    Preferences,
+    Restore,
     Cable,
 }
 /// What the window itself has to do after an action.
@@ -193,6 +206,7 @@ enum Then {
 }
 
 mod map;
+mod setup;
 
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 
@@ -250,6 +264,7 @@ struct View {
     look: Look,
     trial_output: Option<String>,
     quality_open: bool,
+    setup: setup::Setup,
     look_path: PathBuf,
     status: Option<Box<Status>>,
     lost: Option<String>,
@@ -393,6 +408,7 @@ impl View {
             tray: None,
             failure: None,
             look,
+            setup: setup::Setup::default(),
             look_path,
             status: None,
             lost: None,
@@ -503,8 +519,8 @@ impl View {
             (Phase::Unset, _) => (
                 tr("はじめに", "Welcome"),
                 tr(
-                    "通話アプリへのつなぎ方は出口の選択画面で",
-                    "See output selection for call setup",
+                    "マイクを選ぶと、通話アプリへの接続を案内します",
+                    "Choose a mic to see connection options",
                 )
                 .into(),
             ),
@@ -703,10 +719,7 @@ impl View {
         let muted = self.status.as_ref().is_some_and(|s| s.mute);
         match self.phase() {
             None if self.lost.is_some() => (Act::Revive, tr("もう一度始める", "Start again")),
-            Some(Phase::Unset) => (
-                Act::Choose,
-                tr("マイクと出口を選ぶ", "Choose microphone and output"),
-            ),
+            Some(Phase::Unset) => (Act::Choose, tr("マイクを設定する", "Set up microphone")),
             Some(Phase::Stopped | Phase::Stopping | Phase::Failed) => {
                 (Act::Start, tr("開始", "Start"))
             }
@@ -824,6 +837,23 @@ impl View {
         let mut moved = false;
         match news {
             News::Quit => {}
+            News::Setup(result) => {
+                self.setup.busy = false;
+                self.setup.restart = result.is_ok();
+                self.setup.message = Some(match result {
+                    Ok(()) => tr(
+                        "セットアップが終了しました。PCを再起動後、両端を確認してください。",
+                        "Setup exited. Restart Windows and check both endpoints.",
+                    )
+                    .into(),
+                    Err(e) => e,
+                });
+                self.refresh_setup();
+                if matches!(self.page, Page::Cable | Page::Preferences) {
+                    self.page = Page::Restore;
+                }
+                self.changes += 1;
+            }
             News::Samples(s) => {
                 let still = self.trace.is_still() && !self.trace.is_empty();
                 self.trace.push(&s);
@@ -974,7 +1004,7 @@ impl View {
             self.greeted = true;
             let choice = matches!(self.phase(), Some(Phase::Unset | Phase::Failed));
             // At sign-in, stay in the notification area unless something needs a choice.
-            if (!self.quiet || self.lost.is_some() || choice)
+            if (!self.quiet || self.lost.is_some() || choice || self.page == Page::Restore)
                 && let Some(post) = &self.post
             {
                 post.wake().show_at(tray::home(WINDOW.load(Relaxed)));
@@ -1037,7 +1067,21 @@ impl View {
                     return Then::Focus(Act::Picture);
                 }
             }
+            Act::MoreRoles
+            | Act::AcceptRoles
+            | Act::Route
+            | Act::InstallCable
+            | Act::Sound(_)
+            | Act::SignIn
+            | Act::Guide(_)
+            | Act::CopyDevice
+            | Act::Finish
+            | Act::RestoreRoles
+            | Act::RescanRoles
+            | Act::StartCable => return self.setup_act(act),
             Act::CableHelp => {
+                self.refresh_setup();
+                self.setup.from_outputs = true;
                 self.page = Page::Cable;
                 return Then::Focus(Act::Back);
             }
@@ -1058,7 +1102,7 @@ impl View {
                 self.send(Request::Devices);
                 return Then::Focus(Act::Back);
             }
-            Act::Choose | Act::Route => {
+            Act::Choose => {
                 self.wish = [None, None];
                 self.devices = None;
                 self.send(Request::Devices);
@@ -1072,6 +1116,14 @@ impl View {
             }
             Act::Back => {
                 let from = self.page;
+                if from == Page::Preferences {
+                    self.page = Page::Home;
+                    return Then::Focus(Act::Route);
+                }
+                if from == Page::Restore || (from == Page::Cable && !self.setup.from_outputs) {
+                    self.page = Page::Preferences;
+                    return Then::Focus(Act::Guide(0));
+                }
                 if from == Page::Cable {
                     self.page = Page::Outputs;
                     return Then::Focus(Act::CableHelp);
@@ -1088,6 +1140,14 @@ impl View {
             }
             Act::Next => {
                 self.page = Page::Outputs;
+                if self.phase() == Some(Phase::Unset)
+                    && self.devices.is_some()
+                    && !self.selected_device(true).is_some_and(standard_end)
+                {
+                    self.setup.from_outputs = true;
+                    self.page = Page::Cable;
+                    self.read_roles();
+                }
                 return Then::Focus(Act::Back);
             }
             Act::Begin => {
@@ -1461,9 +1521,9 @@ impl View {
             f,
             Act::Route,
             row(178., 66.),
-            tr("機器", "Devices"),
+            tr("設定", "Settings"),
             plain,
-            known && main != Act::Choose,
+            known,
         );
         self.tier().button(
             f,
@@ -1499,9 +1559,11 @@ impl View {
                 tr("声の星座を閉じます", "Hide the constellation.").into()
             }
             Some(Act::Open) => tr("声の星座で機能を選びます", "Open the constellation.").into(),
-            Some(Act::Route) => {
-                tr("マイクと送信先を選びます", "Choose microphone and output.").into()
-            }
+            Some(Act::Route) => tr(
+                "マイク・接続方法・自動起動",
+                "Devices, connections and startup",
+            )
+            .into(),
             _ if self.quality_open => tr(
                 "描画品質を選択　音声には影響しません",
                 "Select a visual quality. Audio is unaffected.",
@@ -1591,95 +1653,22 @@ impl View {
             ),
         }
     }
-    fn paint_cable(&self, f: &mut Paper<'_>, b: Bounds, y: f32) {
-        let row = |dy, h| b.local(0., y + dy, b.w, h);
-        let text = |f: &mut Paper<'_>, dy, msg| {
-            prose(f, row(dy, 60.), msg);
-        };
-        line(f, row(0., 24.), self.cable_state(), 15., TEXT, Align::Start);
-        text(
-            f,
-            28.,
-            tr(
-                "仮想ケーブルはアプリ間で音を渡します。別の製品を使う場合は、その両端を選びます。",
-                "A virtual cable carries audio between apps. Other cables work too. Use both ends of the same one.",
-            ),
-        );
-        self.tier().button(
-            f,
-            Act::CableSite,
-            row(78., LOW),
-            tr("VB-CABLE 公式サイトを開く ↗", "Open the VB-CABLE website ↗"),
-            Face::Plain,
-            true,
-        );
-        text(
-            f,
-            124.,
-            tr(
-                "未導入なら公式の Windows 版をすべて展開し、管理者としてセットアップ後に PC を再起動。片側だけなら Windows の録音・再生機器も確認。",
-                "If needed, extract the Windows ZIP, run setup as administrator and restart Windows. If one end is missing, check recording and playback devices.",
-            ),
-        );
-        self.tier().button(
-            f,
-            Act::RefreshDevices,
-            row(195., LOW),
-            tr("機器を再検索", "Rescan devices"),
-            Face::Plain,
-            true,
-        );
-        line(
-            f,
-            row(244., 26.),
-            tr(
-                "①  声の出口　→　CABLE Input",
-                "1   DeNoise output   →   CABLE Input",
-            ),
-            16.,
-            TEXT,
-            Align::Start,
-        );
-        line(
-            f,
-            row(274., 26.),
-            tr(
-                "②  通話・配信のマイク　→　CABLE Output",
-                "2   App microphone   →   CABLE Output",
-            ),
-            16.,
-            TEXT,
-            Align::Start,
-        );
-        text(
-            f,
-            310.,
-            tr(
-                "Discord は「音声・ビデオ」の入力デバイス、OBS は「音声入力キャプチャ」で選択。話してメーターを確認し、元のマイクとの二重入力を避けます。",
-                "In Discord, choose Input Device in Voice & Video. In OBS, use Audio Input Capture. Speak and check the meter. Avoid capturing the raw mic too.",
-            ),
-        );
-        self.tier().button(
-            f,
-            Act::Back,
-            row(388., LOW),
-            tr("出口の選択に戻る", "Back to outputs"),
-            Face::Gold,
-            true,
-        );
-        if let Some(e) = &self.refused {
-            text(f, 430., e);
-        }
-    }
     fn paint_devices(&self, f: &mut Paper<'_>, b: Bounds) {
         let input = self.page == Page::Inputs;
-        let (title, detail) = if self.page == Page::Cable {
+        let (title, detail) = if self.page == Page::Preferences {
             (
-                tr("通話・配信に声を届ける", "Send audio to another app"),
-                tr(
-                    "Windows の既定の機器は変えません",
-                    "Windows defaults stay unchanged",
-                ),
+                tr("設定", "Settings"),
+                tr("音声機器と自動起動", "Audio devices and startup"),
+            )
+        } else if self.page == Page::Restore {
+            (
+                tr("Windows の音声設定", "Windows audio settings"),
+                tr("導入前の設定と比較", "Compared with your previous defaults"),
+            )
+        } else if self.page == Page::Cable {
+            (
+                tr("通話・配信のマイク設定", "Microphone for calls and streams"),
+                self.cable_state(),
             )
         } else if input {
             (
@@ -1699,7 +1688,7 @@ impl View {
             .status
             .as_ref()
             .filter(|s| matches!(s.phase, Phase::Running | Phase::Starting | Phase::Waiting));
-        let detail = if active.is_some() {
+        let detail = if active.is_some() && matches!(self.page, Page::Inputs | Page::Outputs) {
             tr("変更候補（未適用）", "Proposed devices · not applied")
         } else {
             detail
@@ -1752,8 +1741,8 @@ impl View {
             );
             y += LOW + GAP;
         }
-        if self.page == Page::Cable {
-            return self.paint_cable(f, b, y);
+        if matches!(self.page, Page::Cable | Page::Preferences | Page::Restore) {
+            return self.paint_setup(f, b, y);
         }
         if !rows.is_empty() {
             let h = rows.len().min(DEVICE_ROWS) as f32 * ROW + 6.;
@@ -1795,7 +1784,7 @@ impl View {
                 f,
                 Act::CableHelp,
                 at,
-                tr("VB-CABLE の使い方", "VB-CABLE setup"),
+                tr("通話・配信の設定", "Call setup"),
                 if self.devices.is_some()
                     && !list.iter().any(|d| standard_end(d))
                     && self.chosen(false).is_none()
@@ -1845,8 +1834,8 @@ impl View {
             )
         } else if selected.is_some_and(|d| !virtual_cable(&d.name)) {
             tr(
-                "スピーカーから自分の声が出るとハウリングすることがあります。通話用には「VB-CABLE の使い方」を確認してください。",
-                "Speakers can cause feedback. For calls, see Cable setup.",
+                "スピーカーから自分の声が出るとハウリングすることがあります。通話用には「通話・配信の設定」を確認してください。",
+                "Speakers can cause feedback. For calls, see Call setup.",
             )
         } else if self
             .devices
@@ -2277,6 +2266,12 @@ pub fn run() -> native::Result<()> {
         post: Some(post),
         link: Some((args.launch, link)),
         tray_name,
+        page: if args.look.with_extension("cable.json").exists() {
+            Page::Restore
+        } else {
+            Page::Home
+        },
+        setup: setup::Setup::load(&args.look),
         quiet: args.quiet,
         ..View::new(asks, look, args.look, extension)
     })?;
@@ -2319,6 +2314,17 @@ mod tests {
     /// Draw the window with the constellation at its left, and list what can be pressed.
     pub fn parts_of(v: &View) -> Vec<(Act, Bounds)> {
         let mut acts = vec![
+            Act::InstallCable,
+            Act::Guide(0),
+            Act::StartCable,
+            Act::SignIn,
+            Act::Sound(true),
+            Act::RestoreRoles,
+            Act::AcceptRoles,
+            Act::CopyDevice,
+            Act::Finish,
+            Act::RescanRoles,
+            Act::MoreRoles,
             Act::Quality(0),
             Act::Quality(1),
             Act::Quality(2),
@@ -2581,7 +2587,13 @@ mod tests {
     }
     #[test]
     fn live_device_pages_can_mute_without_applying_the_selection() {
-        for page in [Page::Inputs, Page::Outputs, Page::Cable] {
+        for page in [
+            Page::Inputs,
+            Page::Outputs,
+            Page::Cable,
+            Page::Preferences,
+            Page::Restore,
+        ] {
             let (mut v, asks) = view();
             v.status = Some(status(Phase::Running, false));
             v.page = page;
@@ -2592,6 +2604,44 @@ mod tests {
             v.status = Some(status(Phase::Running, true));
             assert!(at(&v, Act::Deliver).is_none());
         }
+    }
+    #[test]
+    fn setup_requires_unique_ends_and_never_starts_audio() {
+        let (mut v, asks) = view();
+        let dev = |id: &str, name: &str, input| Device {
+            id: id.into(),
+            name: name.into(),
+            input,
+        };
+        let mic = dev("m", "USB", true);
+        let cable = dev("p", "CABLE Input (VB-Audio Virtual Cable)", false);
+        let end = dev("r", "CABLE Output (VB-Audio Virtual Cable)", true);
+        v.status = Some(status(Phase::Unset, false));
+        v.page = Page::Inputs;
+        v.wish[0] = Some(mic.id.clone());
+        v.news(News::Devices(vec![mic.clone()]));
+        v.act(Act::Next);
+        assert_eq!(v.page, Page::Cable);
+        assert!(at(&v, Act::InstallCable).is_some());
+        v.news(News::Devices(vec![mic.clone(), cable.clone()]));
+        assert!(at(&v, Act::InstallCable).is_none());
+        v.news(News::Devices(vec![
+            mic.clone(),
+            cable.clone(),
+            end.clone(),
+            dev("x", &cable.name, false),
+        ]));
+        v.act(Act::StartCable);
+        assert_eq!(v.page, Page::Cable);
+        v.news(News::Devices(vec![mic.clone(), cable.clone(), end.clone()]));
+        v.wish[0] = Some(end.id);
+        v.act(Act::StartCable);
+        assert_eq!(v.page, Page::Cable);
+        v.wish[0] = Some(mic.id);
+        v.act(Act::StartCable);
+        assert_eq!(v.page, Page::Outputs);
+        assert_eq!(v.wish[1], Some(cable.id));
+        assert!(asks.try_recv().is_err());
     }
     #[test]
     fn rescan_identifies_twins_and_never_switches_to_the_other_mic() {

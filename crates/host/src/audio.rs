@@ -211,6 +211,26 @@ pub fn available(id: &str, input: bool) -> io::Result<bool> {
     let list = endpoints(input)?;
     Ok(list.iter().any(|(x, _)| x == id))
 }
+/// Default playback and capture endpoints, each in console, multimedia and communications order.
+pub fn default_roles() -> io::Result<Vec<Option<(String, String)>>> {
+    let _apt = Apartment::enter()?;
+    // SAFETY: this thread owns the apartment. GetId results use the COM allocator.
+    unsafe {
+        let e: IMMDeviceEnumerator =
+            CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_INPROC_SERVER)?;
+        let mut out = Vec::new();
+        for flow in [eRender, eCapture] {
+            for role in [eConsole, eMultimedia, eCommunications] {
+                match e.GetDefaultAudioEndpoint(flow, role) {
+                    Ok(d) => out.push(Some((owned_string(d.GetId()?)?, friendly(&d)?))),
+                    Err(err) if err.code().0 as u32 == 0x80070490 => out.push(None),
+                    Err(err) => return Err(err.into()),
+                }
+            }
+        }
+        Ok(out)
+    }
+}
 /// Enumerate active endpoint IDs without activating either audio stream.
 pub fn devices() -> io::Result<Vec<Device>> {
     let _apt = Apartment::enter()?;
